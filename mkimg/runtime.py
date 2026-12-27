@@ -210,7 +210,9 @@ class Runtime:
 
     FIXED_PATH = _FIXED_PATH
 
-    def __init__(self, config, work, out, profile, version, *, ci=False, raw=False, fast=False):
+    def __init__(
+        self, config, work, out, profile, version, *, ci=False, raw=False, fast=False
+    ):
         self.config = _absolute_path(config)
         self.work = _absolute_path(work)
         self.out = _absolute_path(out)
@@ -305,7 +307,9 @@ class Runtime:
                     f"work and output roots must be owned by the current user or sudo caller: {root}"
                 )
             if info.st_mode & 0o022:
-                raise ValueError(f"work and output roots cannot be group/world writable: {root}")
+                raise ValueError(
+                    f"work and output roots cannot be group/world writable: {root}"
+                )
 
         protected = (
             Path("/bin"),
@@ -322,19 +326,36 @@ class Runtime:
             Path("/sys"),
             Path("/usr"),
         )
-        if any(_is_within(root, protected_root) and not _is_within(root, Path("/run/media"))
-               for root in (self.work, self.out)
-               for protected_root in protected):
+        if any(
+            _is_within(root, protected_root)
+            and not _is_within(root, Path("/run/media"))
+            for root in (self.work, self.out)
+            for protected_root in protected
+        ):
             raise ValueError("work/output root is beneath a protected system directory")
-        reserved = {Path(p) for p in ("/", "/home", "/media", "/mnt", "/run/media",
-                                     "/root", "/srv", "/tmp", "/var")}
+        reserved = {
+            Path(p)
+            for p in (
+                "/",
+                "/home",
+                "/media",
+                "/mnt",
+                "/run/media",
+                "/root",
+                "/srv",
+                "/tmp",
+                "/var",
+            )
+        }
         if self.work in reserved or self.out in reserved:
             raise ValueError("work/output root is a protected system directory")
 
         for index, left in enumerate(roots):
             for right in roots[index + 1 :]:
                 if _is_within(left, right) or _is_within(right, left):
-                    raise ValueError(f"config, work and output roots overlap: {left} / {right}")
+                    raise ValueError(
+                        f"config, work and output roots overlap: {left} / {right}"
+                    )
 
         mountpoints = {record.mountpoint for record in self._read_mountinfo()}
         if self.work in mountpoints or self.out in mountpoints:
@@ -345,9 +366,15 @@ class Runtime:
             _check_no_symlink_components(path)
             pinned = os.fstat(fd)
             current = os.stat(path, follow_symlinks=False)
-            if (not stat.S_ISDIR(current.st_mode) or not _same_inode(pinned, current)
-                    or not self._allowed_owner(pinned.st_uid) or pinned.st_mode & 0o022):
-                raise RuntimeError(f"work/output directory identity or permissions changed: {path}")
+            if (
+                not stat.S_ISDIR(current.st_mode)
+                or not _same_inode(pinned, current)
+                or not self._allowed_owner(pinned.st_uid)
+                or pinned.st_mode & 0o022
+            ):
+                raise RuntimeError(
+                    f"work/output directory identity or permissions changed: {path}"
+                )
             if path == self.work and _entries(fd):
                 raise ValueError(f"work root must be empty: {path}")
 
@@ -363,7 +390,10 @@ class Runtime:
             self._run_fd = os.open(name, _DIRECTORY_FLAGS, dir_fd=self._work_fd)
             os.fchmod(self._run_fd, 0o700)
             run_info = os.fstat(self._run_fd)
-            if run_info.st_uid != os.geteuid() or stat.S_IMODE(run_info.st_mode) != 0o700:
+            if (
+                run_info.st_uid != os.geteuid()
+                or stat.S_IMODE(run_info.st_mode) != 0o700
+            ):
                 raise RuntimeError("new run directory ownership or mode is unsafe")
             path_info = os.stat(name, dir_fd=self._work_fd, follow_symlinks=False)
             if not _same_inode(run_info, path_info):
@@ -385,7 +415,9 @@ class Runtime:
             if info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o700:
                 raise RuntimeError(f"new {name} directory ownership or mode is unsafe")
             if not _same_inode(info, path_info):
-                raise RuntimeError(f"new {name} directory identity changed during creation")
+                raise RuntimeError(
+                    f"new {name} directory identity changed during creation"
+                )
             return fd, self.run_dir / name
         except BaseException:
             os.close(fd)
@@ -399,15 +431,24 @@ class Runtime:
             _check_no_symlink_components(self.work)
             _check_no_symlink_components(self.run_dir)
             work_path_info = os.stat(self.work, follow_symlinks=False)
-            run_path_info = os.stat(self._run_name, dir_fd=self._work_fd, follow_symlinks=False)
+            run_path_info = os.stat(
+                self._run_name, dir_fd=self._work_fd, follow_symlinks=False
+            )
         except OSError as exc:
             raise RuntimeError("work/run path changed or disappeared") from exc
         run_fd_info = os.fstat(self._run_fd)
-        if not stat.S_ISDIR(work_path_info.st_mode) or not _same_inode(work_fd_info, work_path_info):
+        if not stat.S_ISDIR(work_path_info.st_mode) or not _same_inode(
+            work_fd_info, work_path_info
+        ):
             raise RuntimeError("work directory identity changed")
-        if not stat.S_ISDIR(run_path_info.st_mode) or not _same_inode(run_fd_info, run_path_info):
+        if not stat.S_ISDIR(run_path_info.st_mode) or not _same_inode(
+            run_fd_info, run_path_info
+        ):
             raise RuntimeError("private run directory identity changed")
-        if run_fd_info.st_uid != os.geteuid() or stat.S_IMODE(run_fd_info.st_mode) != 0o700:
+        if (
+            run_fd_info.st_uid != os.geteuid()
+            or stat.S_IMODE(run_fd_info.st_mode) != 0o700
+        ):
             raise RuntimeError("private run directory ownership or mode changed")
 
     def _install_signal_handlers(self):
@@ -454,7 +495,11 @@ class Runtime:
 
     def _mounts_below(self, path):
         path = _absolute_path(path)
-        return tuple(record for record in self._read_mountinfo() if _is_within(record.mountpoint, path))
+        return tuple(
+            record
+            for record in self._read_mountinfo()
+            if _is_within(record.mountpoint, path)
+        )
 
     def _assert_no_mounts_below(self, path):
         mounts = self._mounts_below(path)
@@ -471,7 +516,9 @@ class Runtime:
             raise RuntimeError("duplicate active mount IDs beneath the run directory")
         for mount_id, record in actual_by_id.items():
             if mount_id not in expected:
-                raise RuntimeError(f"untracked mount ID {mount_id} beneath the run directory")
+                raise RuntimeError(
+                    f"untracked mount ID {mount_id} beneath the run directory"
+                )
             if record != expected[mount_id]:
                 raise RuntimeError(f"tracked mount ID {mount_id} changed identity")
         missing = set(expected) - set(actual_by_id)
@@ -482,7 +529,9 @@ class Runtime:
     def device(self, role):
         self._require_active()
         if self.poisoned or self.released:
-            raise RuntimeError("device access is unavailable for a poisoned or released run")
+            raise RuntimeError(
+                "device access is unavailable for a poisoned or released run"
+            )
         try:
             volume = self.volumes[role]
         except (KeyError, TypeError) as exc:
@@ -515,7 +564,16 @@ class Runtime:
             allow_poisoned=False,
         )
 
-    def _run_process(self, argv, *, capture=False, stdout=None, pass_fds=(), cwd=None, allow_poisoned=False):
+    def _run_process(
+        self,
+        argv,
+        *,
+        capture=False,
+        stdout=None,
+        pass_fds=(),
+        cwd=None,
+        allow_poisoned=False,
+    ):
         self._require_active()
         if self.poisoned and not allow_poisoned:
             raise RuntimeError("poisoned runtime cannot start commands")
@@ -525,15 +583,21 @@ class Runtime:
             command = [os.fspath(item) for item in argv]
         except (TypeError, ValueError) as exc:
             raise ValueError("argv entries must be path-like text") from exc
-        if not command or any(not isinstance(item, str) or not item or "\0" in item for item in command):
+        if not command or any(
+            not isinstance(item, str) or not item or "\0" in item for item in command
+        ):
             raise ValueError("argv must contain non-empty NUL-free text arguments")
         if capture and stdout is not None:
-            raise ValueError("capture and an explicit stdout stream are mutually exclusive")
+            raise ValueError(
+                "capture and an explicit stdout stream are mutually exclusive"
+            )
 
         try:
             pass_fds = tuple(pass_fds)
         except TypeError as exc:
-            raise ValueError("pass_fds must be an iterable of open descriptors") from exc
+            raise ValueError(
+                "pass_fds must be an iterable of open descriptors"
+            ) from exc
         for fd in pass_fds:
             if not isinstance(fd, int) or fd < 0:
                 raise ValueError("pass_fds must contain non-negative descriptors")
@@ -545,12 +609,14 @@ class Runtime:
         working_directory = None
         if cwd is not None:
             working_directory, missing = _check_no_symlink_components(cwd)
-            if missing or not stat.S_ISDIR(os.stat(working_directory, follow_symlinks=False).st_mode):
+            if missing or not stat.S_ISDIR(
+                os.stat(working_directory, follow_symlinks=False).st_mode
+            ):
                 raise ValueError("cwd must be an existing real directory")
 
         process = None
         output = None
-        progress = getattr(self, 'progress', None)
+        progress = getattr(self, "progress", None)
         log = None
         if progress is not None:
             progress.command = os.path.basename(command[0])
@@ -565,7 +631,9 @@ class Runtime:
                     cwd=working_directory,
                     env={"PATH": self.FIXED_PATH, "LANG": "C", "LC_ALL": "C"},
                     stdin=subprocess.DEVNULL,
-                    stdout=subprocess.PIPE if capture else (stdout if stdout is not None else log),
+                    stdout=subprocess.PIPE
+                    if capture
+                    else (stdout if stdout is not None else log),
                     stderr=log,
                     close_fds=True,
                     pass_fds=pass_fds,
@@ -586,7 +654,9 @@ class Runtime:
             else:
                 process.wait()
             if process.returncode != 0:
-                raise subprocess.CalledProcessError(process.returncode, command, output=output)
+                raise subprocess.CalledProcessError(
+                    process.returncode, command, output=output
+                )
             return output if capture else None
         except BaseException:
             self.poisoned = True
@@ -595,7 +665,7 @@ class Runtime:
             raise
         finally:
             if progress is not None:
-                progress.command = ''
+                progress.command = ""
 
     @staticmethod
     def _stop_process_group(process):
@@ -630,7 +700,12 @@ class Runtime:
         try:
             self._assert_mount_layout()
             fs_type = self._filesystem_for_role(role)
-            if not isinstance(options, str) or "\0" in options or "\n" in options or "\r" in options:
+            if (
+                not isinstance(options, str)
+                or "\0" in options
+                or "\n" in options
+                or "\r" in options
+            ):
                 raise ValueError("mount options must be a single-line text value")
             self._expected_mount_root(fs_type, options)
             device = self.device(role)
@@ -645,8 +720,12 @@ class Runtime:
                 raise RuntimeError("mount target must be an existing directory")
             if any(record.mountpoint == target for record in self._mount_records):
                 raise RuntimeError("target is already an owned mountpoint")
-            if any(_is_within(record.mountpoint, target) for record in self._mount_records):
-                raise RuntimeError("cannot cover a mountpoint that contains owned mounts")
+            if any(
+                _is_within(record.mountpoint, target) for record in self._mount_records
+            ):
+                raise RuntimeError(
+                    "cannot cover a mountpoint that contains owned mounts"
+                )
             before = self._read_mountinfo()
             if any(record.mountpoint == target for record in before):
                 raise RuntimeError("target is already a mountpoint")
@@ -683,8 +762,11 @@ class Runtime:
 
     @staticmethod
     def _expected_mount_root(filesystem, options):
-        selectors = [item for item in options.split(",")
-                     if item.startswith("subvol=") or item.startswith("subvolid=")]
+        selectors = [
+            item
+            for item in options.split(",")
+            if item.startswith("subvol=") or item.startswith("subvolid=")
+        ]
         if filesystem != "btrfs":
             if selectors:
                 raise ValueError("subvolume options require btrfs")
@@ -719,7 +801,9 @@ class Runtime:
                     os.mkdir(part, 0o700, dir_fd=fd)
                     info = os.stat(part, dir_fd=fd, follow_symlinks=False)
                 if not stat.S_ISDIR(info.st_mode):
-                    raise RuntimeError(f"mountpoint component is not a directory: {current_path / part}")
+                    raise RuntimeError(
+                        f"mountpoint component is not a directory: {current_path / part}"
+                    )
                 next_fd = os.open(part, _DIRECTORY_FLAGS, dir_fd=fd)
                 if not _same_inode(info, os.fstat(next_fd)):
                     os.close(next_fd)
@@ -737,13 +821,17 @@ class Runtime:
         removed = set(before_by_id) - set(after_by_id)
         added = set(after_by_id) - set(before_by_id)
         if removed:
-            raise RuntimeError(f"mount command changed unrelated mount IDs: {sorted(removed)}")
+            raise RuntimeError(
+                f"mount command changed unrelated mount IDs: {sorted(removed)}"
+            )
         if any(before_by_id[mid] != after_by_id[mid] for mid in before_by_id):
             raise RuntimeError("mount command changed an existing mount identity")
         created = [after_by_id[mount_id] for mount_id in added]
         at_target = [record for record in created if record.mountpoint == target]
         if len(created) != 1 or len(at_target) != 1:
-            raise RuntimeError("mount command did not create exactly one mount at its target")
+            raise RuntimeError(
+                "mount command did not create exactly one mount at its target"
+            )
         record = at_target[0]
         if not _is_within(record.mountpoint, self.run_dir):
             raise RuntimeError("new mount escaped the private run directory")
@@ -752,18 +840,27 @@ class Runtime:
         device_info = os.fstat(volume.fd)
         if not stat.S_ISBLK(device_info.st_mode):
             raise RuntimeError("pinned mount volume is not a block device")
-        if record.filesystem != filesystem or record.root != self._expected_mount_root(filesystem, options):
-            raise RuntimeError("mount filesystem or subvolume does not match the request")
+        if record.filesystem != filesystem or record.root != self._expected_mount_root(
+            filesystem, options
+        ):
+            raise RuntimeError(
+                "mount filesystem or subvolume does not match the request"
+            )
         if filesystem == "btrfs":
             # Btrfs mountinfo uses an anonymous device number, not the loop's.
             try:
                 source_info = os.stat(record.source)
             except OSError as exc:
                 raise RuntimeError("btrfs mount source cannot be inspected") from exc
-            if not stat.S_ISBLK(source_info.st_mode) or source_info.st_rdev != device_info.st_rdev:
+            if (
+                not stat.S_ISBLK(source_info.st_mode)
+                or source_info.st_rdev != device_info.st_rdev
+            ):
                 raise RuntimeError("btrfs mount source is not the pinned volume")
         else:
-            expected_device = f"{os.major(device_info.st_rdev)}:{os.minor(device_info.st_rdev)}"
+            expected_device = (
+                f"{os.major(device_info.st_rdev)}:{os.minor(device_info.st_rdev)}"
+            )
             if record.device != expected_device:
                 raise RuntimeError("mount device is not the pinned volume")
         self._mount_records.append(record)
@@ -774,11 +871,17 @@ class Runtime:
         try:
             target = inside(self.root, relative)
             self._assert_mount_layout()
-            matches = [record for record in self._mount_records if record.mountpoint == target]
+            matches = [
+                record for record in self._mount_records if record.mountpoint == target
+            ]
             if len(matches) != 1:
-                raise RuntimeError("unmount target is not exactly one tracked mountpoint")
-            if any(record.mountpoint != target and _is_within(record.mountpoint, target)
-                   for record in self._mount_records):
+                raise RuntimeError(
+                    "unmount target is not exactly one tracked mountpoint"
+                )
+            if any(
+                record.mountpoint != target and _is_within(record.mountpoint, target)
+                for record in self._mount_records
+            ):
                 raise RuntimeError("cannot unmount a parent with tracked child mounts")
             self._unmount_record(matches[0], allow_poisoned=False)
         except BaseException:
@@ -787,11 +890,17 @@ class Runtime:
 
     def _unmount_record(self, record, *, allow_poisoned):
         self._assert_mount_layout()
-        current = [item for item in self._read_mountinfo() if item.mount_id == record.mount_id]
+        current = [
+            item for item in self._read_mountinfo() if item.mount_id == record.mount_id
+        ]
         if current != [record]:
             raise RuntimeError(f"mount ID {record.mount_id} changed before unmount")
-        self._run_process(["umount", "--", str(record.mountpoint)], allow_poisoned=allow_poisoned)
-        remaining = [item for item in self._read_mountinfo() if item.mount_id == record.mount_id]
+        self._run_process(
+            ["umount", "--", str(record.mountpoint)], allow_poisoned=allow_poisoned
+        )
+        remaining = [
+            item for item in self._read_mountinfo() if item.mount_id == record.mount_id
+        ]
         if remaining:
             raise RuntimeError(f"mount ID {record.mount_id} remained after unmount")
         if any(item.mountpoint == record.mountpoint for item in self._read_mountinfo()):
@@ -850,7 +959,9 @@ class Runtime:
         if self._run_fd is None:
             return
         if self.poisoned or not self.released:
-            raise RuntimeError("run directory cannot be deleted from a failed or unreleased run")
+            raise RuntimeError(
+                "run directory cannot be deleted from a failed or unreleased run"
+            )
         self._assert_run_identity()
         self._assert_mount_layout()
         self._assert_no_mounts_below(self.run_dir)
@@ -870,14 +981,14 @@ class Runtime:
     def _remove_directory_contents(self, directory_fd, directory_path):
         # Arm before scanning: a mount racing the scan must invalidate it too.
         # Linux reports namespace changes as POLLPRI/POLLERR on mountinfo.
-        with _MOUNTINFO_PATH.open('rb') as watch:
+        with _MOUNTINFO_PATH.open("rb") as watch:
             events = select.poll()
             events.register(watch, select.POLLPRI)
             self._assert_no_mounts_below(directory_path)
 
             def check_mounts():
                 if events.poll(0):
-                    raise RuntimeError('mount table changed during cleanup')
+                    raise RuntimeError("mount table changed during cleanup")
 
             self._remove_checked_tree(directory_fd, directory_path, check_mounts)
             check_mounts()
@@ -892,25 +1003,33 @@ class Runtime:
             try:
                 info = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
             except OSError as exc:
-                raise RuntimeError(f"run-tree entry changed during cleanup: {entry_path}") from exc
+                raise RuntimeError(
+                    f"run-tree entry changed during cleanup: {entry_path}"
+                ) from exc
             if stat.S_ISDIR(info.st_mode):
                 child_fd = os.open(name, _DIRECTORY_FLAGS, dir_fd=directory_fd)
                 try:
                     child_info = os.fstat(child_fd)
                     if not _same_inode(info, child_info):
-                        raise RuntimeError(f"directory identity changed during cleanup: {entry_path}")
+                        raise RuntimeError(
+                            f"directory identity changed during cleanup: {entry_path}"
+                        )
                     self._remove_checked_tree(child_fd, entry_path, check_mounts)
                 finally:
                     os.close(child_fd)
                 check_mounts()
                 current = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
                 if not _same_inode(info, current):
-                    raise RuntimeError(f"directory was substituted during cleanup: {entry_path}")
+                    raise RuntimeError(
+                        f"directory was substituted during cleanup: {entry_path}"
+                    )
                 os.rmdir(name, dir_fd=directory_fd)
             else:
                 current = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
                 if not _same_inode(info, current):
-                    raise RuntimeError(f"entry was substituted during cleanup: {entry_path}")
+                    raise RuntimeError(
+                        f"entry was substituted during cleanup: {entry_path}"
+                    )
                 os.unlink(name, dir_fd=directory_fd)
             check_mounts()
 

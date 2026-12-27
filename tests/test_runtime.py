@@ -11,37 +11,40 @@ from mkimg.runtime import Runtime, RuntimeInterrupted, _parse_mountinfo, inside,
 
 class RuntimePathTests(unittest.TestCase):
     def test_cleanup_mount_change_stops_before_unlink(self):
-        ctx = Runtime('config', 'work', 'out', object(), 'fixture')
+        ctx = Runtime("config", "work", "out", object(), "fixture")
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)
-            marker = path / 'keep'
+            marker = path / "keep"
             marker.touch()
             fd = os.open(path, os.O_DIRECTORY)
             try:
-                with mock.patch('select.poll') as poll:
+                with mock.patch("select.poll") as poll:
                     poll.return_value.poll.side_effect = [[], [(7, 8)]]
-                    with self.assertRaisesRegex(RuntimeError, 'mount table changed'):
+                    with self.assertRaisesRegex(RuntimeError, "mount table changed"):
                         ctx._remove_directory_contents(fd, path)
                 self.assertTrue(marker.exists())
             finally:
                 os.close(fd)
 
     def test_capture_keeps_diagnostics_out_of_machine_output(self):
-        ctx = Runtime('config', 'work', 'out', object(), 'fixture')
+        ctx = Runtime("config", "work", "out", object(), "fixture")
         ctx._entered = True
-        result = ctx.run(['/bin/sh', '-c', 'echo warning >&2; echo 42'], capture=True)
-        self.assertEqual(result.strip(), '42')
+        result = ctx.run(["/bin/sh", "-c", "echo warning >&2; echo 42"], capture=True)
+        self.assertEqual(result.strip(), "42")
 
     def test_listing_refreshes_pinned_directory_after_creation(self):
         from mkimg.runtime import _entries
+
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary)
             fd = os.open(path, os.O_DIRECTORY)
             try:
-                (path / 'stage').mkdir()
+                (path / "stage").mkdir()
                 original = os.listdir
-                with mock.patch('os.listdir', side_effect=lambda f: [] if f == fd else original(f)):
-                    self.assertEqual(_entries(fd), ['stage'])
+                with mock.patch(
+                    "os.listdir", side_effect=lambda f: [] if f == fd else original(f)
+                ):
+                    self.assertEqual(_entries(fd), ["stage"])
             finally:
                 os.close(fd)
 
@@ -125,7 +128,9 @@ class RuntimeLifecycleTests(unittest.TestCase):
             config, work, out = self.make_roots(Path(temporary))
             existing = out / "older.img"
             existing.write_bytes(b"keep")
-            with mock.patch.object(Runtime, "_enter_private_mount_namespace") as namespace:
+            with mock.patch.object(
+                Runtime, "_enter_private_mount_namespace"
+            ) as namespace:
                 with Runtime(config, work, out, object(), "v"):
                     pass
                 namespace.reset_mock()
@@ -139,7 +144,9 @@ class RuntimeLifecycleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             config, work, out = self.make_roots(Path(temporary))
             with mock.patch.object(
-                Runtime, "_enter_private_mount_namespace", side_effect=OSError("unshare failed")
+                Runtime,
+                "_enter_private_mount_namespace",
+                side_effect=OSError("unshare failed"),
             ):
                 ctx = Runtime(config, work, out, object(), "2026-01-01")
                 with self.assertRaises(OSError):
@@ -165,9 +172,11 @@ class RuntimeLifecycleTests(unittest.TestCase):
             with mock.patch.object(Runtime, "_enter_private_mount_namespace"):
                 ctx = Runtime(config, work, out, object(), "2026-01-01")
                 ctx.__enter__()
-            mount_type = type(_parse_mountinfo(
-                "41 1 0:42 / /tmp/foreign rw - ext4 /dev/loop0 rw\n"
-            )[0])
+            mount_type = type(
+                _parse_mountinfo("41 1 0:42 / /tmp/foreign rw - ext4 /dev/loop0 rw\n")[
+                    0
+                ]
+            )
             foreign = mount_type(
                 mount_id=41,
                 parent_id=1,
@@ -188,7 +197,9 @@ class RuntimeLifecycleTests(unittest.TestCase):
             ctx._close_directory_fds()
 
     def test_fat_profiles_use_kernel_vfat_filesystem(self):
-        ctx = Runtime("/config", "/work", "/out", mock.Mock(fs="ext4", boot_fs="fat12"), "v")
+        ctx = Runtime(
+            "/config", "/work", "/out", mock.Mock(fs="ext4", boot_fs="fat12"), "v"
+        )
         self.assertEqual(ctx._filesystem_for_role("boot"), "vfat")
         ctx.profile.boot_fs = "fat32"
         self.assertEqual(ctx._filesystem_for_role("boot"), "vfat")
@@ -207,16 +218,30 @@ class RuntimeLifecycleTests(unittest.TestCase):
             (good, "btrfs", "subvol=@home", block, True),
             (good, "btrfs", "subvol=@other", block, False),
             (good, "ext4", "", block, False),
-            (good, "btrfs", "subvol=@home", mock.Mock(st_mode=stat.S_IFBLK, st_rdev=os.makedev(7, 4)), False),
-            (good, "btrfs", "subvol=@home", mock.Mock(st_mode=stat.S_IFREG, st_rdev=block.st_rdev), False),
+            (
+                good,
+                "btrfs",
+                "subvol=@home",
+                mock.Mock(st_mode=stat.S_IFBLK, st_rdev=os.makedev(7, 4)),
+                False,
+            ),
+            (
+                good,
+                "btrfs",
+                "subvol=@home",
+                mock.Mock(st_mode=stat.S_IFREG, st_rdev=block.st_rdev),
+                False,
+            ),
         )
         for record, fs, options, source_info, accepted in variants:
             with self.subTest(fs=fs, options=options, source=source_info):
                 ctx._mount_records.clear()
-                with (mock.patch.object(ctx, "_read_mountinfo", return_value=(record,)),
-                      mock.patch.object(ctx, "_assert_mount_layout"),
-                      mock.patch("mkimg.runtime.os.fstat", return_value=block),
-                      mock.patch("mkimg.runtime.os.stat", return_value=source_info)):
+                with (
+                    mock.patch.object(ctx, "_read_mountinfo", return_value=(record,)),
+                    mock.patch.object(ctx, "_assert_mount_layout"),
+                    mock.patch("mkimg.runtime.os.fstat", return_value=block),
+                    mock.patch("mkimg.runtime.os.stat", return_value=source_info),
+                ):
                     if accepted:
                         ctx._capture_mount_result((), target, "root", fs, options)
                         self.assertEqual(ctx._mount_records, [record])
@@ -236,9 +261,11 @@ class RuntimeLifecycleTests(unittest.TestCase):
                 f"41 1 7:3 / {target} rw - {filesystem} /dev/loop3 rw\n"
             )[0]
             ctx._mount_records.clear()
-            with (mock.patch.object(ctx, "_read_mountinfo", return_value=(record,)),
-                  mock.patch.object(ctx, "_assert_mount_layout"),
-                  mock.patch("mkimg.runtime.os.fstat", return_value=block)):
+            with (
+                mock.patch.object(ctx, "_read_mountinfo", return_value=(record,)),
+                mock.patch.object(ctx, "_assert_mount_layout"),
+                mock.patch("mkimg.runtime.os.fstat", return_value=block),
+            ):
                 ctx._capture_mount_result((), target, "boot", filesystem, "")
             self.assertEqual(ctx._mount_records, [record])
 
@@ -253,16 +280,20 @@ class RuntimeLifecycleTests(unittest.TestCase):
                 f"41 1 0:42 {root} {target} rw - btrfs /dev/loop3 rw,subvolid=5\n"
             )[0]
             ctx._mount_records.clear()
-            with (mock.patch.object(ctx, "_read_mountinfo", return_value=(record,)),
-                  mock.patch.object(ctx, "_assert_mount_layout"),
-                  mock.patch("mkimg.runtime.os.fstat", return_value=block),
-                  mock.patch("mkimg.runtime.os.stat", return_value=block)):
+            with (
+                mock.patch.object(ctx, "_read_mountinfo", return_value=(record,)),
+                mock.patch.object(ctx, "_assert_mount_layout"),
+                mock.patch("mkimg.runtime.os.fstat", return_value=block),
+                mock.patch("mkimg.runtime.os.stat", return_value=block),
+            ):
                 if accepted:
                     ctx._capture_mount_result((), target, "root", "btrfs", "subvolid=5")
                     self.assertEqual(ctx._mount_records, [record])
                 else:
                     with self.assertRaises(RuntimeError):
-                        ctx._capture_mount_result((), target, "root", "btrfs", "subvolid=5")
+                        ctx._capture_mount_result(
+                            (), target, "root", "btrfs", "subvolid=5"
+                        )
                     self.assertEqual(ctx._mount_records, [])
 
     def test_ext4_capture_rejects_foreign_device_and_does_not_unmount_it(self):
@@ -272,14 +303,14 @@ class RuntimeLifecycleTests(unittest.TestCase):
         ctx._run_fd = 1
         ctx.volumes["root"] = mock.Mock(fd=7)
         target = ctx.run_dir / "root"
-        foreign = _parse_mountinfo(
-            f"41 1 7:4 / {target} rw - ext4 /dev/loop4 rw\n"
-        )[0]
+        foreign = _parse_mountinfo(f"41 1 7:4 / {target} rw - ext4 /dev/loop4 rw\n")[0]
         block = mock.Mock(st_mode=stat.S_IFBLK, st_rdev=os.makedev(7, 3))
-        with (mock.patch.object(ctx, "_read_mountinfo", return_value=(foreign,)),
-              mock.patch.object(ctx, "_assert_run_identity"),
-              mock.patch.object(ctx, "_unmount_record") as unmount,
-              mock.patch("mkimg.runtime.os.fstat", return_value=block)):
+        with (
+            mock.patch.object(ctx, "_read_mountinfo", return_value=(foreign,)),
+            mock.patch.object(ctx, "_assert_run_identity"),
+            mock.patch.object(ctx, "_unmount_record") as unmount,
+            mock.patch("mkimg.runtime.os.fstat", return_value=block),
+        ):
             with self.assertRaises(RuntimeError):
                 ctx._capture_mount_result((), target, "root", "ext4", "")
             ctx._failure_cleanup()
@@ -292,12 +323,16 @@ class RuntimeLifecycleTests(unittest.TestCase):
         ctx._entered = True
         process = mock.Mock(pid=1234)
         ctx._install_signal_handlers()
+
         def spawn(*args, **kwargs):
             signal.getsignal(signal.SIGTERM)(signal.SIGTERM, None)
             return process
+
         try:
-            with (mock.patch("mkimg.runtime.subprocess.Popen", side_effect=spawn),
-                  mock.patch.object(ctx, "_stop_process_group") as stop):
+            with (
+                mock.patch("mkimg.runtime.subprocess.Popen", side_effect=spawn),
+                mock.patch.object(ctx, "_stop_process_group") as stop,
+            ):
                 with self.assertRaises(RuntimeInterrupted):
                     ctx.run(["true"])
                 stop.assert_called_once_with(process)
@@ -322,7 +357,9 @@ class RuntimeLifecycleTests(unittest.TestCase):
             process = mock.Mock()
             process.communicate.return_value = ("captured", None)
             process.returncode = 0
-            with mock.patch("mkimg.runtime.subprocess.Popen", return_value=process) as popen:
+            with mock.patch(
+                "mkimg.runtime.subprocess.Popen", return_value=process
+            ) as popen:
                 self.assertEqual(ctx.run(["printf", "ok"], capture=True), "captured")
             kwargs = popen.call_args.kwargs
             self.assertTrue(kwargs["start_new_session"])
@@ -338,10 +375,12 @@ class RuntimeLifecycleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             config, work, out = self.make_roots(Path(temporary))
             owner = work.stat().st_uid
-            with (mock.patch.dict(os.environ, {"SUDO_UID": str(owner)}),
-                  mock.patch("mkimg.runtime.os.geteuid", return_value=0),
-                  mock.patch.object(Runtime, "_enter_private_mount_namespace"),
-                  mock.patch.object(Runtime, "_create_run_directory") as create):
+            with (
+                mock.patch.dict(os.environ, {"SUDO_UID": str(owner)}),
+                mock.patch("mkimg.runtime.os.geteuid", return_value=0),
+                mock.patch.object(Runtime, "_enter_private_mount_namespace"),
+                mock.patch.object(Runtime, "_create_run_directory") as create,
+            ):
                 ctx = Runtime(config, work, out, object(), "2026-01-01")
                 try:
                     ctx.__enter__()
@@ -353,7 +392,9 @@ class RuntimeLifecycleTests(unittest.TestCase):
     def test_sudo_owner_policy(self):
         with mock.patch("mkimg.runtime.os.geteuid", return_value=0):
             for value in ("", "-1", "1000x", " 1000", "1000"):
-                with self.subTest(value=value), mock.patch.dict(os.environ, {"SUDO_UID": value}):
+                with self.subTest(value=value), mock.patch.dict(
+                    os.environ, {"SUDO_UID": value}
+                ):
                     ctx = Runtime("config", "work", "out", object(), "v")
                     self.assertTrue(ctx._allowed_owner(0))
                     self.assertEqual(ctx._allowed_owner(1000), value == "1000")

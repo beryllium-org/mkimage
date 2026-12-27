@@ -14,7 +14,9 @@ class FakeVolume:
 
 
 class FilesystemTests(unittest.TestCase):
-    def make_context(self, root, *, fs="btrfs", boot_fs="fat32", simple_vfat=False, net=False):
+    def make_context(
+        self, root, *, fs="btrfs", boot_fs="fat32", simple_vfat=False, net=False
+    ):
         root_volume = FakeVolume(41)
         boot_volume = FakeVolume(42)
         profile = SimpleNamespace(
@@ -48,14 +50,17 @@ class FilesystemTests(unittest.TestCase):
         ctx.run = Mock(side_effect=run)
         return ctx
 
-    def test_formats_only_verified_file_descriptors_and_passes_them_to_mkfs_and_blkid(self):
+    def test_formats_only_verified_file_descriptors_and_passes_them_to_mkfs_and_blkid(
+        self,
+    ):
         with tempfile.TemporaryDirectory() as temp_dir:
             ctx = self.make_context(temp_dir)
 
             filesystems.mount(ctx)
 
             mkfs_and_blkid = [
-                call for call in ctx.run.call_args_list
+                call
+                for call in ctx.run.call_args_list
                 if call.args[0][0].startswith("mkfs.") or call.args[0][0] == "blkid"
             ]
             self.assertTrue(mkfs_and_blkid)
@@ -65,7 +70,9 @@ class FilesystemTests(unittest.TestCase):
                 "/proc/self/fd/42": 42,
             }
             for call in mkfs_and_blkid:
-                self.assertEqual(call.kwargs["pass_fds"], (fd_by_device[call.args[0][-1]],))
+                self.assertEqual(
+                    call.kwargs["pass_fds"], (fd_by_device[call.args[0][-1]],)
+                )
             self.assertGreaterEqual(ctx.volumes["root"].verify.call_count, 3)
             self.assertGreaterEqual(ctx.volumes["boot"].verify.call_count, 3)
             self.assertEqual(ctx.uuids, {"root": "root-uuid", "boot": "boot-uuid"})
@@ -77,21 +84,35 @@ class FilesystemTests(unittest.TestCase):
             filesystems.mount(ctx)
 
             commands = [call.args[0] for call in ctx.run.call_args_list]
-            created_subvolumes = [command[-1] for command in commands if command[:3] == ["btrfs", "subvolume", "create"]]
+            created_subvolumes = [
+                command[-1]
+                for command in commands
+                if command[:3] == ["btrfs", "subvolume", "create"]
+            ]
             self.assertEqual(
                 [Path(path).name for path in created_subvolumes],
                 ["@", "@home", "@log", "@pkg", "@.snapshots"],
             )
-            self.assertIn(["mkfs.ext4", "-F", "-L", "BOOT", "/proc/self/fd/42"], commands)
+            self.assertIn(
+                ["mkfs.ext4", "-F", "-L", "BOOT", "/proc/self/fd/42"], commands
+            )
             self.assertIn(
                 ("root", "", "subvolid=5"),
-                [(call.args[0], call.args[1], call.kwargs.get("options", "")) for call in ctx.mount.call_args_list],
+                [
+                    (call.args[0], call.args[1], call.kwargs.get("options", ""))
+                    for call in ctx.mount.call_args_list
+                ],
             )
             self.assertIn(
                 ("root", "", "compress=zstd,subvol=@"),
-                [(call.args[0], call.args[1], call.kwargs.get("options", "")) for call in ctx.mount.call_args_list],
+                [
+                    (call.args[0], call.args[1], call.kwargs.get("options", ""))
+                    for call in ctx.mount.call_args_list
+                ],
             )
-            self.assertIn(("boot", "boot"), [call.args for call in ctx.mount.call_args_list])
+            self.assertIn(
+                ("boot", "boot"), [call.args for call in ctx.mount.call_args_list]
+            )
 
     def test_fstab_uses_root_uuid_and_simple_vfat_options(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -117,8 +138,12 @@ class FilesystemTests(unittest.TestCase):
             filesystems.fstab(ctx)
 
             lines = (etc / "fstab").read_text().splitlines()
-            self.assertTrue(any(line.startswith("UUID=root-uuid / ext4 ") for line in lines))
-            self.assertTrue(any(line.startswith("UUID=boot-uuid /boot ext4 ") for line in lines))
+            self.assertTrue(
+                any(line.startswith("UUID=root-uuid / ext4 ") for line in lines)
+            )
+            self.assertTrue(
+                any(line.startswith("UUID=boot-uuid /boot ext4 ") for line in lines)
+            )
             self.assertFalse(any("UUID=boot-uuid / ext4" in line for line in lines))
 
     def test_btrfs_root_fstab_uses_its_uuid_with_ext4_vim4_boot(self):
@@ -130,8 +155,12 @@ class FilesystemTests(unittest.TestCase):
             filesystems.fstab(ctx)
 
             lines = (etc / "fstab").read_text().splitlines()
-            self.assertTrue(any(line.startswith("UUID=root-uuid / btrfs ") for line in lines))
-            self.assertTrue(any(line.startswith("UUID=boot-uuid /boot ext4 ") for line in lines))
+            self.assertTrue(
+                any(line.startswith("UUID=root-uuid / btrfs ") for line in lines)
+            )
+            self.assertTrue(
+                any(line.startswith("UUID=boot-uuid /boot ext4 ") for line in lines)
+            )
             self.assertFalse(any("UUID=boot-uuid / btrfs" in line for line in lines))
 
     def test_net_fstab_marks_entries_and_omits_local_boot_mount(self):

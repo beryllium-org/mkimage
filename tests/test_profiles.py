@@ -56,7 +56,9 @@ def _expr(node, names):
         value = _expr(node.value, names)
         if isinstance(value, dict) and node.attr in value:
             return value[node.attr]
-        raise LegacySyntaxError("unsupported attribute expression: " + ast.unparse(node))
+        raise LegacySyntaxError(
+            "unsupported attribute expression: " + ast.unparse(node)
+        )
     if isinstance(node, ast.BinOp):
         left = _expr(node.left, names)
         right = _expr(node.right, names)
@@ -122,7 +124,9 @@ def _assignment_nodes(tree):
             for target in statement.targets:
                 if isinstance(target, ast.Name):
                     result[target.id] = statement.value
-        elif isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name):
+        elif isinstance(statement, ast.AnnAssign) and isinstance(
+            statement.target, ast.Name
+        ):
             result[statement.target.id] = statement.value
     return result
 
@@ -190,7 +194,7 @@ def _partition_rows(assignments, values, prefixes):
                 if token == "mkpart":
                     if index + 3 >= len(command):
                         raise LegacySyntaxError("incomplete mkpart in partition_prefix")
-                    role, start, end = command[index + 1:index + 4]
+                    role, start, end = command[index + 1 : index + 4]
                     rows.append((role, start, end, "", (), role))
 
     for role, detail in table.items():
@@ -210,7 +214,9 @@ def _partition_rows(assignments, values, prefixes):
         source = options.get("if")
         target = options.get("of")
         if source and target == "@disk":
-            if source.startswith("/usr/share/edk2/") or source.endswith("blank_bios.img"):
+            if source.startswith("/usr/share/edk2/") or source.endswith(
+                "blank_bios.img"
+            ):
                 seed = (
                     source
                     if source.startswith("/usr/share/edk2/")
@@ -235,7 +241,9 @@ def _partition_rows(assignments, values, prefixes):
 
 def _legacy_writes(prefixes, suffixes, rows, seed):
     writes = []
-    part_numbers = {index + (2 if seed else 1): row[0] for index, row in enumerate(rows)}
+    part_numbers = {
+        index + (2 if seed else 1): row[0] for index, row in enumerate(rows)
+    }
     for phase, commands in (("early", prefixes), ("normal", suffixes)):
         for command in commands:
             if not command or command[0] != "dd":
@@ -265,10 +273,17 @@ def _legacy_writes(prefixes, suffixes, rows, seed):
                 target_name = part_numbers[number]
             else:
                 raise LegacySyntaxError("unsupported dd target: " + target)
-            boot_code = target_name == "disk" and offset == 0 and (
-                source == "bootinfo_sd.bin" or (length is not None and length <= 446)
+            boot_code = (
+                target_name == "disk"
+                and offset == 0
+                and (
+                    source == "bootinfo_sd.bin"
+                    or (length is not None and length <= 446)
+                )
             )
-            writes.append((source, target_name, offset, source_offset, length, boot_code))
+            writes.append(
+                (source, target_name, offset, source_offset, length, boot_code)
+            )
     return writes
 
 
@@ -322,9 +337,13 @@ def _legacy_boot(assignments, values, calls, env):
         if kind == "create_extlinux_conf":
             text = _expr(call.args[1], env)
             cmdline = _expr(call.args[2], env)
-            result.append(("extlinux", text, cmdline, values.get("configtxt_suffix", ""), ""))
+            result.append(
+                ("extlinux", text, cmdline, values.get("configtxt_suffix", ""), "")
+            )
         elif kind == "grub_install":
-            result.append(("grub", "", values.get("grubcmdl", ""), "", values.get("grubdtb", "")))
+            result.append(
+                ("grub", "", values.get("grubcmdl", ""), "", values.get("grubdtb", ""))
+            )
         elif kind == "u_boot_update":
             result.append(("update", _expr(call.args[1], env), "", "", ""))
     return result
@@ -342,7 +361,9 @@ def _metadata_from_call(call, env):
     if not call.args or not isinstance(call.args[0], ast.List):
         return None
     command = call.args[0].elts
-    if not any(isinstance(item, ast.Constant) and item.value == "--meta" for item in command):
+    if not any(
+        isinstance(item, ast.Constant) and item.value == "--meta" for item in command
+    ):
         return None
     metadata = {}
     for item in command:
@@ -379,7 +400,11 @@ def _legacy_metadata(calls, env):
 def _legacy_replacements(calls, env):
     replacements = []
     for call in calls:
-        if _call_name(call) != "run" or not call.args or not isinstance(call.args[0], ast.List):
+        if (
+            _call_name(call) != "run"
+            or not call.args
+            or not isinstance(call.args[0], ast.List)
+        ):
             continue
         try:
             command = _expr(call.args[0], env)
@@ -388,7 +413,12 @@ def _legacy_replacements(calls, env):
         if len(command) >= 3 and command[0] == "cp":
             source, destination = command[-2:]
             if source.startswith("__CONFIG__/") and destination.startswith("__ROOT__/"):
-                replacements.append((source.removeprefix("__CONFIG__/").lstrip("/"), destination.removeprefix("__ROOT__/").lstrip("/")))
+                replacements.append(
+                    (
+                        source.removeprefix("__CONFIG__/").lstrip("/"),
+                        destination.removeprefix("__ROOT__/").lstrip("/"),
+                    )
+                )
     return replacements
 
 
@@ -436,7 +466,9 @@ def _legacy_profile(path):
         raise LegacySyntaxError("no static boot filesystem formatter found")
 
     fstab = next((call for call in calls if _call_name(call) == "create_fstab"), None)
-    fstab_keywords = {item.arg: _expr(item.value, env) for item in fstab.keywords} if fstab else {}
+    fstab_keywords = (
+        {item.arg: _expr(item.value, env) for item in fstab.keywords} if fstab else {}
+    )
     return {
         "name": values["img_name"],
         "version_format": version_format,
@@ -501,10 +533,7 @@ def _actual_permissions(profile, description):
         raise AssertionError(
             "plan.describe must expose the expanded 'permissions' map for parity"
         )
-    return {
-        key: tuple(str(item) for item in value)
-        for key, value in effective.items()
-    }
+    return {key: tuple(str(item) for item in value) for key, value in effective.items()}
 
 
 def _actual_disk(profile):
@@ -558,33 +587,47 @@ class ProfileParityTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         explicit = os.environ.get("MKIMAGE_IMAGES_REPO")
-        cls.images_repo = Path(explicit).expanduser() if explicit else Path(__file__).resolve().parents[2] / "images"
+        cls.images_repo = (
+            Path(explicit).expanduser()
+            if explicit
+            else Path(__file__).resolve().parents[2] / "images"
+        )
         if not cls.images_repo.is_dir():
             raise AssertionError(
                 "images repository not found; set MKIMAGE_IMAGES_REPO to its explicit path"
             )
 
-        original = {path.parent.name: path for path in cls.images_repo.glob("*/profiledef")}
+        original = {
+            path.parent.name: path for path in cls.images_repo.glob("*/profiledef")
+        }
         actual_boards = set(original)
         if actual_boards != set(EXPECTED_BOARDS):
             missing = sorted(set(EXPECTED_BOARDS) - actual_boards)
             unexpected = sorted(actual_boards - set(EXPECTED_BOARDS))
             raise AssertionError(
                 "original profiledef inventory differs; "
-                + "missing=" + repr(missing) + ", unexpected=" + repr(unexpected)
+                + "missing="
+                + repr(missing)
+                + ", unexpected="
+                + repr(unexpected)
             )
         v2_missing = sorted(
-            board for board in EXPECTED_BOARDS
+            board
+            for board in EXPECTED_BOARDS
             if not (cls.images_repo / board / "profile.py").is_file()
         )
         if v2_missing:
-            raise AssertionError("missing v2 profile.py files: " + ", ".join(v2_missing))
+            raise AssertionError(
+                "missing v2 profile.py files: " + ", ".join(v2_missing)
+            )
 
         # plan.load evaluates only trusted v2 profiles; no legacy profiledef is imported.
         from mkimg import plan
 
         cls.plan = plan
-        cls.original = {board: _legacy_profile(original[board]) for board in sorted(EXPECTED_BOARDS)}
+        cls.original = {
+            board: _legacy_profile(original[board]) for board in sorted(EXPECTED_BOARDS)
+        }
         cls.loaded = {}
         cls.descriptions = {}
         for board in sorted(EXPECTED_BOARDS):
@@ -592,38 +635,49 @@ class ProfileParityTests(unittest.TestCase):
             profile = cls.plan.load(config)
             description = cls.plan.describe(profile, config, "2031-02-03")
             if not isinstance(description, dict):
-                raise AssertionError("plan.describe must return a JSON-serializable dict")
+                raise AssertionError(
+                    "plan.describe must return a JSON-serializable dict"
+                )
             cls.loaded[board] = profile
             cls.descriptions[board] = description
 
     def test_inventory_includes_one_v2_only_vim4(self):
         self.assertEqual(len(EXPECTED_BOARDS), 48)
-        actual = {p.parent.name for p in self.images_repo.glob('*/profile.py')}
-        self.assertEqual(actual, EXPECTED_BOARDS | {'vim4-image'})
+        actual = {p.parent.name for p in self.images_repo.glob("*/profile.py")}
+        self.assertEqual(actual, EXPECTED_BOARDS | {"vim4-image"})
         self.assertEqual(set(self.loaded), set(EXPECTED_BOARDS))
         self.assertEqual(set(self.original), set(EXPECTED_BOARDS))
 
     def test_mainline_vim4(self):
         from mkimg import vim4
-        config = self.images_repo / 'vim4-image'
+
+        config = self.images_repo / "vim4-image"
         profile = self.plan.load(config)
-        self.plan.describe(profile, config, '20310203')
+        self.plan.describe(profile, config, "20310203")
         self.assertEqual(profile.disk, vim4())
-        self.assertEqual(profile.disk.parts[0].end, '528M')
-        self.assertEqual(profile.disk.parts[1].start, '528M')
+        self.assertEqual(profile.disk.parts[0].end, "528M")
+        self.assertEqual(profile.disk.parts[1].start, "528M")
         self.assertGreaterEqual(profile.slack_kib, 524288)
-        self.assertEqual((profile.boot_fs, profile.boot_mount), ('ext4', '/boot'))
-        self.assertEqual(profile.metadata.match, 'BOARD=VIM4')
-        self.assertEqual(profile.boot.kind, 'extlinux')
+        self.assertEqual((profile.boot_fs, profile.boot_mount), ("ext4", "/boot"))
+        self.assertEqual(profile.metadata.match, "BOARD=VIM4")
+        self.assertEqual(profile.boot.kind, "extlinux")
         lines = {line.strip() for line in profile.boot.text.splitlines()}
-        self.assertTrue({'kernel /vmlinuz-linux', 'initrd /initramfs-linux.img',
-                         'fdt /dtbs/amlogic/amlogic-t7-a311d2-khadas-vim4.dtb',
-                         'menu background /beryllium.bmp'} <= lines)
-        packages = set((config / 'packages.aarch64').read_text().splitlines())
-        self.assertTrue({'linux', 'linux-headers', 'beryllium-logo'} <= packages)
-        self.assertFalse({'linux-vim', 'linux-vim-headers', 'vim4-post-install'} & packages)
-        for logo in ('boot/beryllium.bmp', 'usr/share/fenix/logo.bmp'):
-            self.assertEqual((config / 'alarmimg' / logo).read_bytes()[:2], b'BM')
+        self.assertTrue(
+            {
+                "kernel /vmlinuz-linux",
+                "initrd /initramfs-linux.img",
+                "fdt /dtbs/amlogic/amlogic-t7-a311d2-khadas-vim4.dtb",
+                "menu background /beryllium.bmp",
+            }
+            <= lines
+        )
+        packages = set((config / "packages.aarch64").read_text().splitlines())
+        self.assertTrue({"linux", "linux-headers", "beryllium-logo"} <= packages)
+        self.assertFalse(
+            {"linux-vim", "linux-vim-headers", "vim4-post-install"} & packages
+        )
+        for logo in ("boot/beryllium.bmp", "usr/share/fenix/logo.bmp"):
+            self.assertEqual((config / "alarmimg" / logo).read_bytes()[:2], b"BM")
 
     def test_every_profile_preserves_legacy_build_contract(self):
         for board in sorted(EXPECTED_BOARDS):
@@ -632,27 +686,53 @@ class ProfileParityTests(unittest.TestCase):
                 profile = self.loaded[board]
                 description = self.descriptions[board]
 
-                for field in ("arch", "edition", "name", "version_format", "fs", "boot_fs", "boot_mount", "simple_vfat", "net"):
+                for field in (
+                    "arch",
+                    "edition",
+                    "name",
+                    "version_format",
+                    "fs",
+                    "boot_fs",
+                    "boot_mount",
+                    "simple_vfat",
+                    "net",
+                ):
                     self.assertEqual(old[field], _field(profile, field), field)
                 self.assertEqual(
                     _normalize_permission_value(old["permissions"]),
-                    _normalize_permission_value(_actual_permissions(profile, description)),
+                    _normalize_permission_value(
+                        _actual_permissions(profile, description)
+                    ),
                     "permissions",
                 )
 
                 disk, actual_parts, actual_writes = _actual_disk(profile)
-                self.assertEqual(old["table"], _field(disk, "table"), "disk table family")
+                self.assertEqual(
+                    old["table"], _field(disk, "table"), "disk table family"
+                )
                 old_parts = [
                     (name, start, end, hint, flags, label)
                     for name, start, end, hint, flags, label in old["parts"]
                 ]
-                self.assertEqual(old_parts, actual_parts, "ordered partition geometry, hints and flags")
+                self.assertEqual(
+                    old_parts,
+                    actual_parts,
+                    "ordered partition geometry, hints and flags",
+                )
                 old_seed = old["seed"]
                 actual_seed = _field(disk, "seed")
-                actual_seed = None if actual_seed is None else _normalize_path(actual_seed)
+                actual_seed = (
+                    None if actual_seed is None else _normalize_path(actual_seed)
+                )
                 self.assertEqual(old_seed, actual_seed, "firmware seed")
-                self.assertEqual(old["first_pass"], _field(disk, "first_pass"), "K1 first table pass")
-                self.assertEqual(old["writes"], actual_writes, "firmware payloads, targets and byte ranges")
+                self.assertEqual(
+                    old["first_pass"], _field(disk, "first_pass"), "K1 first table pass"
+                )
+                self.assertEqual(
+                    old["writes"],
+                    actual_writes,
+                    "firmware payloads, targets and byte ranges",
+                )
 
                 actual_boot = []
                 for boot in _as_sequence(_field(profile, "boot")):
@@ -665,7 +745,9 @@ class ProfileParityTests(unittest.TestCase):
                             _field(boot, "dtb"),
                         )
                     )
-                self.assertEqual(old["boot"], actual_boot, "boot writer order and literal payload")
+                self.assertEqual(
+                    old["boot"], actual_boot, "boot writer order and literal payload"
+                )
 
                 actual_metadata = _field(profile, "metadata")
                 if old["metadata"] is None:
@@ -682,16 +764,26 @@ class ProfileParityTests(unittest.TestCase):
                         elif key == "duration":
                             expected_value = str(expected_value)
                             actual_value = str(actual_value)
-                        self.assertEqual(expected_value, actual_value, "metadata " + key)
+                        self.assertEqual(
+                            expected_value, actual_value, "metadata " + key
+                        )
 
                 actual_replacements = tuple(
                     (_normalize_path(source), _normalize_path(destination))
                     for source, destination in _field(profile, "replacements")
                 )
-                self.assertEqual(tuple(old["replacements"]), actual_replacements, "staged payload replacements")
+                self.assertEqual(
+                    tuple(old["replacements"]),
+                    actual_replacements,
+                    "staged payload replacements",
+                )
 
                 if isinstance(_field(profile, "permissions"), str):
-                    self.assertEqual(_permission_preset(board), _field(profile, "permissions"), "permission preset")
+                    self.assertEqual(
+                        _permission_preset(board),
+                        _field(profile, "permissions"),
+                        "permission preset",
+                    )
 
 
 if __name__ == "__main__":

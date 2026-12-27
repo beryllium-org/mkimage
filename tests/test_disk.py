@@ -32,7 +32,9 @@ class FakeContext:
         self.events.append(command[0])
         if command[0] == "parted":
             key = os.fstat(pass_fds[0]).st_ino
-            self.partitions_created[key] = self.partitions_created.get(key, 0) + command.count("mkpart")
+            self.partitions_created[key] = self.partitions_created.get(
+                key, 0
+            ) + command.count("mkpart")
             if "msdos" in command and pass_fds:
                 os.pwrite(pass_fds[0], b"M" * 66, 446)
             return None
@@ -49,7 +51,12 @@ class FakeContext:
 
 def gpt_table(count: int) -> dict:
     all_parts = [
-        {"start": 2048, "size": 2048, "type": "c12a7328-f81f-11d2-ba4b-00a0c93ec93b", "name": "boot"},
+        {
+            "start": 2048,
+            "size": 2048,
+            "type": "c12a7328-f81f-11d2-ba4b-00a0c93ec93b",
+            "name": "boot",
+        },
         {"start": 4096, "size": 12255, "type": "linux", "name": "root"},
     ]
     return {
@@ -65,14 +72,43 @@ def gpt_table(count: int) -> dict:
 
 
 class DiskLayoutTests(unittest.TestCase):
-    def make_context(self, base: Path, *, writes=(), table_factory=gpt_table, table="gpt", parts=None, first_pass=0, early_writes=(), seed=None, size_kib=8192):
+    def make_context(
+        self,
+        base: Path,
+        *,
+        writes=(),
+        table_factory=gpt_table,
+        table="gpt",
+        parts=None,
+        first_pass=0,
+        early_writes=(),
+        seed=None,
+        size_kib=8192,
+    ):
         disk_plan = SimpleNamespace(
             name="system",
             suffix="",
-            parts=tuple(parts or (
-                SimpleNamespace(name="boot", start="1M", end="2M", hint="fat32", flags=(), label="boot"),
-                SimpleNamespace(name="root", start="2M", end="7999K", hint="root", flags=(), label="root"),
-            )),
+            parts=tuple(
+                parts
+                or (
+                    SimpleNamespace(
+                        name="boot",
+                        start="1M",
+                        end="2M",
+                        hint="fat32",
+                        flags=(),
+                        label="boot",
+                    ),
+                    SimpleNamespace(
+                        name="root",
+                        start="2M",
+                        end="7999K",
+                        hint="root",
+                        flags=(),
+                        label="root",
+                    ),
+                )
+            ),
             writes=tuple(writes),
             table=table,
             seed=seed,
@@ -95,12 +131,14 @@ class DiskLayoutTests(unittest.TestCase):
 
         backing = SimpleNamespace(st_dev=1, st_ino=2, st_rdev=0)
         owned = Volume(31, 20, backing, 0, 512, 3, 0)
-        with patch("mkimg.volume.Volume.attach", return_value=owned), \
-             patch("mkimg.volume.Volume.verify", side_effect=RuntimeError("bad status")), \
-             patch("mkimg.volume.os.close") as close:
+        with patch("mkimg.volume.Volume.attach", return_value=owned), patch(
+            "mkimg.volume.Volume.verify", side_effect=RuntimeError("bad status")
+        ), patch("mkimg.volume.os.close") as close:
             with self.assertRaisesRegex(RuntimeError, "bad status"):
                 disk._attach_volume(10, 0, 512)
-        self.assertEqual(close.call_args_list, [unittest.mock.call(31), unittest.mock.call(20)])
+        self.assertEqual(
+            close.call_args_list, [unittest.mock.call(31), unittest.mock.call(20)]
+        )
         self.assertEqual((owned.fd, owned._backing_fd), (-1, -1))
 
     def test_registration_failure_closes_unregistered_volume(self):
@@ -143,8 +181,9 @@ class DiskLayoutTests(unittest.TestCase):
                 self.assertTrue(watched.issubset(active))
                 return owned
 
-            with patch("mkimg.disk._attach_volume", side_effect=attach), \
-                 patch("mkimg.disk.signal.pthread_sigmask", side_effect=mask):
+            with patch("mkimg.disk._attach_volume", side_effect=attach), patch(
+                "mkimg.disk.signal.pthread_sigmask", side_effect=mask
+            ):
                 with self.assertRaises(KeyboardInterrupt):
                     disk.layout(ctx, 4096)
             self.assertIs(ctx.volumes["boot"], owned)
@@ -181,11 +220,13 @@ class DiskLayoutTests(unittest.TestCase):
         for field, value in (("size", 2047), ("type", "wrong"), ("bootable", True)):
             with self.subTest(field=field), tempfile.TemporaryDirectory() as temp:
                 base = Path(temp)
+
                 def changed(count):
                     result = gpt_table(count)
                     if (base / "run/system.img").exists():
                         result["partitiontable"]["partitions"][0][field] = value
                     return result
+
                 ctx = self.make_context(base, table_factory=changed)
                 with patch("mkimg.disk._attach_volume") as attach:
                     with self.assertRaisesRegex(ValueError, "resolved layout"):
@@ -195,10 +236,17 @@ class DiskLayoutTests(unittest.TestCase):
     def test_layout_accepts_first_usable_gpt_sector_34_and_uses_pinned_fd(self):
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp)
-            (base / "config" ).mkdir()
+            (base / "config").mkdir()
             payload = base / "config" / "payload.bin"
             payload.write_bytes(b"x")
-            write = SimpleNamespace(source="payload.bin", target="disk", offset=34 * 512, source_offset=0, length=1, boot_code=False)
+            write = SimpleNamespace(
+                source="payload.bin",
+                target="disk",
+                offset=34 * 512,
+                source_offset=0,
+                length=1,
+                boot_code=False,
+            )
             ctx = self.make_context(base, writes=(write,))
             attached = []
 
@@ -212,15 +260,32 @@ class DiskLayoutTests(unittest.TestCase):
 
             self.assertEqual(len(attached), 2)
             self.assertEqual(ctx.images["system"], ctx.run_dir / "system.img")
-            self.assertTrue(any("/proc/self/fd/" in arg for argv, _ in ctx.calls for arg in argv))
-            self.assertTrue(all(f"/proc/self/fd/{fds[0]}" in argv for argv, fds in ctx.calls if argv[0] in {"parted", "sfdisk"}))
+            self.assertTrue(
+                any("/proc/self/fd/" in arg for argv, _ in ctx.calls for arg in argv)
+            )
+            self.assertTrue(
+                all(
+                    f"/proc/self/fd/{fds[0]}" in argv
+                    for argv, fds in ctx.calls
+                    if argv[0] in {"parted", "sfdisk"}
+                )
+            )
 
-    def test_source_overrun_is_rejected_before_creating_an_image_or_running_commands(self):
+    def test_source_overrun_is_rejected_before_creating_an_image_or_running_commands(
+        self,
+    ):
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp)
             (base / "config").mkdir()
             (base / "config" / "payload.bin").write_bytes(b"short")
-            write = SimpleNamespace(source="payload.bin", target="disk", offset=2048 * 512, source_offset=0, length=6, boot_code=False)
+            write = SimpleNamespace(
+                source="payload.bin",
+                target="disk",
+                offset=2048 * 512,
+                source_offset=0,
+                length=6,
+                boot_code=False,
+            )
             ctx = self.make_context(base, writes=(write,))
 
             with self.assertRaises(ValueError):
@@ -234,7 +299,14 @@ class DiskLayoutTests(unittest.TestCase):
             base = Path(temp)
             (base / "config").mkdir()
             (base / "config" / "payload.bin").write_bytes(b"x")
-            write = SimpleNamespace(source="payload.bin", target="disk", offset=512, source_offset=0, length=1, boot_code=False)
+            write = SimpleNamespace(
+                source="payload.bin",
+                target="disk",
+                offset=512,
+                source_offset=0,
+                length=1,
+                boot_code=False,
+            )
             ctx = self.make_context(base, writes=(write,))
 
             with patch("mkimg.disk._attach_volume") as attach:
@@ -248,7 +320,14 @@ class DiskLayoutTests(unittest.TestCase):
             base = Path(temp)
             (base / "config").mkdir()
             (base / "config" / "payload.bin").write_bytes(b"x")
-            write = SimpleNamespace(source="payload.bin", target="disk", offset=16351 * 512, source_offset=0, length=1, boot_code=False)
+            write = SimpleNamespace(
+                source="payload.bin",
+                target="disk",
+                offset=16351 * 512,
+                source_offset=0,
+                length=1,
+                boot_code=False,
+            )
             ctx = self.make_context(base, writes=(write,))
 
             with self.assertRaises(ValueError):
@@ -258,7 +337,14 @@ class DiskLayoutTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             base = Path(temp)
             (base / "config").mkdir()
-            write = SimpleNamespace(source=b"B" * 447, target="disk", offset=0, source_offset=0, length=None, boot_code=True)
+            write = SimpleNamespace(
+                source=b"B" * 447,
+                target="disk",
+                offset=0,
+                source_offset=0,
+                length=None,
+                boot_code=True,
+            )
             ctx = self.make_context(base, writes=(write,))
 
             with self.assertRaises(ValueError):
@@ -271,7 +357,14 @@ class DiskLayoutTests(unittest.TestCase):
             base = Path(temp)
             (base / "config").mkdir()
             (base / "config" / "payload.bin").write_bytes(b"x")
-            write = SimpleNamespace(source="payload.bin", target="disk", offset=2048 * 512, source_offset=0, length=1, boot_code=False)
+            write = SimpleNamespace(
+                source="payload.bin",
+                target="disk",
+                offset=2048 * 512,
+                source_offset=0,
+                length=1,
+                boot_code=False,
+            )
             ctx = self.make_context(base, writes=(write,))
 
             with self.assertRaises(ValueError):
@@ -282,22 +375,45 @@ class DiskLayoutTests(unittest.TestCase):
             base = Path(temp)
             (base / "config").mkdir()
             payload = b"firmware"
-            raw_part = SimpleNamespace(name="fsbl", start="1M", end="2M", hint="", flags=(), label="fsbl")
-            write = SimpleNamespace(source=payload, target="fsbl", offset=7, source_offset=0, length=len(payload), boot_code=False)
+            raw_part = SimpleNamespace(
+                name="fsbl", start="1M", end="2M", hint="", flags=(), label="fsbl"
+            )
+            write = SimpleNamespace(
+                source=payload,
+                target="fsbl",
+                offset=7,
+                source_offset=0,
+                length=len(payload),
+                boot_code=False,
+            )
 
             def raw_table(count: int) -> dict:
                 return {
                     "partitiontable": {
-                        "label": "gpt", "unit": "sectors", "sectorsize": 512,
-                        "firstlba": 34, "lastlba": 16350,
-                        "partitions": [{"start": 2048, "size": 2048, "type": "linux", "name": "fsbl"}][:count],
+                        "label": "gpt",
+                        "unit": "sectors",
+                        "sectorsize": 512,
+                        "firstlba": 34,
+                        "lastlba": 16350,
+                        "partitions": [
+                            {
+                                "start": 2048,
+                                "size": 2048,
+                                "type": "linux",
+                                "name": "fsbl",
+                            }
+                        ][:count],
                     }
                 }
 
-            ctx = self.make_context(base, parts=(raw_part,), writes=(write,), table_factory=raw_table)
+            ctx = self.make_context(
+                base, parts=(raw_part,), writes=(write,), table_factory=raw_table
+            )
             disk.layout(ctx, 4096)
             image = ctx.images["system"].read_bytes()
-            self.assertEqual(image[2048 * 512 + 7:2048 * 512 + 7 + len(payload)], payload)
+            self.assertEqual(
+                image[2048 * 512 + 7 : 2048 * 512 + 7 + len(payload)], payload
+            )
             self.assertEqual(ctx.volumes, {})
 
     def test_named_raw_partition_write_cannot_exceed_partition_bounds(self):
@@ -305,19 +421,40 @@ class DiskLayoutTests(unittest.TestCase):
             base = Path(temp)
             (base / "config").mkdir()
             (base / "config" / "payload.bin").write_bytes(b"x")
-            raw_part = SimpleNamespace(name="fsbl", start="1M", end="2M", hint="", flags=(), label="fsbl")
-            write = SimpleNamespace(source="payload.bin", target="fsbl", offset=2048 * 512, source_offset=0, length=1, boot_code=False)
+            raw_part = SimpleNamespace(
+                name="fsbl", start="1M", end="2M", hint="", flags=(), label="fsbl"
+            )
+            write = SimpleNamespace(
+                source="payload.bin",
+                target="fsbl",
+                offset=2048 * 512,
+                source_offset=0,
+                length=1,
+                boot_code=False,
+            )
 
             def raw_table(count: int) -> dict:
                 return {
                     "partitiontable": {
-                        "label": "gpt", "unit": "sectors", "sectorsize": 512,
-                        "firstlba": 34, "lastlba": 16350,
-                        "partitions": [{"start": 2048, "size": 2048, "type": "linux", "name": "fsbl"}][:count],
+                        "label": "gpt",
+                        "unit": "sectors",
+                        "sectorsize": 512,
+                        "firstlba": 34,
+                        "lastlba": 16350,
+                        "partitions": [
+                            {
+                                "start": 2048,
+                                "size": 2048,
+                                "type": "linux",
+                                "name": "fsbl",
+                            }
+                        ][:count],
                     }
                 }
 
-            ctx = self.make_context(base, parts=(raw_part,), writes=(write,), table_factory=raw_table)
+            ctx = self.make_context(
+                base, parts=(raw_part,), writes=(write,), table_factory=raw_table
+            )
             with self.assertRaises(ValueError):
                 disk.layout(ctx, 4096)
 
@@ -326,7 +463,14 @@ class DiskLayoutTests(unittest.TestCase):
             base = Path(temp)
             (base / "config").mkdir()
             (base / "config" / "payload.bin").write_bytes(b"x")
-            write = SimpleNamespace(source="payload.bin", target="/dev/loop0", offset=0, source_offset=0, length=1, boot_code=False)
+            write = SimpleNamespace(
+                source="payload.bin",
+                target="/dev/loop0",
+                offset=0,
+                source_offset=0,
+                length=1,
+                boot_code=False,
+            )
             ctx = self.make_context(base, writes=(write,))
 
             with self.assertRaises(ValueError):
@@ -340,22 +484,51 @@ class DiskLayoutTests(unittest.TestCase):
             (base / "config").mkdir()
             (base / "config" / "bootinfo.bin").write_bytes(b"K1INFO")
             parts = tuple(
-                SimpleNamespace(name=name, start="1M", end="2M", hint="", flags=(), label=name)
+                SimpleNamespace(
+                    name=name, start="1M", end="2M", hint="", flags=(), label=name
+                )
                 for name in ("fsbl", "env", "opensbi", "uboot", "boot", "root")
             )
-            early = SimpleNamespace(source="bootinfo.bin", target="disk", offset=0, source_offset=0, length=6, boot_code=True)
+            early = SimpleNamespace(
+                source="bootinfo.bin",
+                target="disk",
+                offset=0,
+                source_offset=0,
+                length=6,
+                boot_code=True,
+            )
 
             def k1_table(count: int) -> dict:
                 entries = [
                     {"start": start, "size": size, "type": "linux", "name": name}
                     for start, size, name in (
-                        (256, 256, "fsbl"), (768, 128, "env"), (2048, 2048, "opensbi"),
-                        (4096, 4096, "uboot"), (8192, 2048, "boot"), (10240, 6111, "root"),
+                        (256, 256, "fsbl"),
+                        (768, 128, "env"),
+                        (2048, 2048, "opensbi"),
+                        (4096, 4096, "uboot"),
+                        (8192, 2048, "boot"),
+                        (10240, 6111, "root"),
                     )
                 ][:count]
-                return {"partitiontable": {"label": "gpt", "unit": "sectors", "sectorsize": 512, "firstlba": 34, "lastlba": 16350, "partitions": entries}}
+                return {
+                    "partitiontable": {
+                        "label": "gpt",
+                        "unit": "sectors",
+                        "sectorsize": 512,
+                        "firstlba": 34,
+                        "lastlba": 16350,
+                        "partitions": entries,
+                    }
+                }
 
-            ctx = self.make_context(base, parts=parts, first_pass=4, early_writes=(early,), table_factory=k1_table, size_kib=8192)
+            ctx = self.make_context(
+                base,
+                parts=parts,
+                first_pass=4,
+                early_writes=(early,),
+                table_factory=k1_table,
+                size_kib=8192,
+            )
             ctx.profile.fs = "btrfs"
 
             write_record = disk._write_record
@@ -365,7 +538,10 @@ class DiskLayoutTests(unittest.TestCase):
                 write_record(record, fd)
 
             with patch("mkimg.disk._write_record", side_effect=record_early_write):
-                with patch("mkimg.disk._attach_volume", return_value=SimpleNamespace(verify=lambda: None)):
+                with patch(
+                    "mkimg.disk._attach_volume",
+                    return_value=SimpleNamespace(verify=lambda: None),
+                ):
                     disk.layout(ctx, 4096)
 
             partition_calls = [argv for argv, _ in ctx.calls if argv[0] == "parted"]
@@ -373,10 +549,19 @@ class DiskLayoutTests(unittest.TestCase):
             for initial, remaining in (partition_calls[:2], partition_calls[2:]):
                 self.assertIn("mklabel", initial)
                 self.assertNotIn("mklabel", remaining)
-            self.assertEqual(ctx.events, [
-                "parted", "parted", "sfdisk",  # sparse reference, no writes
-                "parted", "sfdisk", "write", "parted", "sfdisk",
-            ])
+            self.assertEqual(
+                ctx.events,
+                [
+                    "parted",
+                    "parted",
+                    "sfdisk",  # sparse reference, no writes
+                    "parted",
+                    "sfdisk",
+                    "write",
+                    "parted",
+                    "sfdisk",
+                ],
+            )
             self.assertIn(b"K1INFO", ctx.images["system"].read_bytes()[:16])
 
     def test_seed_p1_is_retained_and_backup_gpt_is_relocated_before_appending(self):
@@ -396,8 +581,12 @@ class DiskLayoutTests(unittest.TestCase):
             }
             source_table = {
                 "partitiontable": {
-                    "label": "gpt", "unit": "sectors", "sectorsize": 512,
-                    "firstlba": 34, "lastlba": 4094, "partitions": [seed_partition],
+                    "label": "gpt",
+                    "unit": "sectors",
+                    "sectorsize": 512,
+                    "firstlba": 34,
+                    "lastlba": 4094,
+                    "partitions": [seed_partition],
                 }
             }
             final_parts = [
@@ -409,23 +598,35 @@ class DiskLayoutTests(unittest.TestCase):
             def seeded_table(count: int) -> dict:
                 return {
                     "partitiontable": {
-                        "label": "gpt", "unit": "sectors", "sectorsize": 512,
-                        "firstlba": 34, "lastlba": 16350, "partitions": final_parts[:count + 1],
+                        "label": "gpt",
+                        "unit": "sectors",
+                        "sectorsize": 512,
+                        "firstlba": 34,
+                        "lastlba": 16350,
+                        "partitions": final_parts[: count + 1],
                     }
                 }
 
-            ctx = self.make_context(base, seed="seed.img", table_factory=seeded_table, size_kib=8192)
+            ctx = self.make_context(
+                base, seed="seed.img", table_factory=seeded_table, size_kib=8192
+            )
             seed_stat = seed_path.stat()
             ctx.seed_identity = (seed_stat.st_dev, seed_stat.st_ino)
             ctx.seed_table = source_table
 
-            with patch("mkimg.disk._attach_volume", return_value=SimpleNamespace(verify=lambda: None)):
+            with patch(
+                "mkimg.disk._attach_volume",
+                return_value=SimpleNamespace(verify=lambda: None),
+            ):
                 disk.layout(ctx, 4096)
 
             image = ctx.images["system"].read_bytes()
             p1_start = seed_partition["start"] * 512
             p1_length = seed_partition["size"] * 512
-            self.assertEqual(image[p1_start:p1_start + p1_length], seed_bytes[p1_start:p1_start + p1_length])
+            self.assertEqual(
+                image[p1_start : p1_start + p1_length],
+                seed_bytes[p1_start : p1_start + p1_length],
+            )
             sgdisk = next((argv, fds) for argv, fds in ctx.calls if argv[0] == "sgdisk")
             self.assertIn("-e", sgdisk[0])
             self.assertIn(f"/proc/self/fd/{sgdisk[1][0]}", sgdisk[0])
@@ -439,8 +640,22 @@ class DiskLayoutTests(unittest.TestCase):
             blob = bytes((index % 251 for index in range(1024)))
             (base / "config" / "signed.bin").write_bytes(blob)
             writes = (
-                SimpleNamespace(source="signed.bin", target="disk", offset=0, source_offset=0, length=442, boot_code=True),
-                SimpleNamespace(source="signed.bin", target="disk", offset=512, source_offset=512, length=None, boot_code=False),
+                SimpleNamespace(
+                    source="signed.bin",
+                    target="disk",
+                    offset=0,
+                    source_offset=0,
+                    length=442,
+                    boot_code=True,
+                ),
+                SimpleNamespace(
+                    source="signed.bin",
+                    target="disk",
+                    offset=512,
+                    source_offset=512,
+                    length=None,
+                    boot_code=False,
+                ),
             )
 
             def msdos_table(count: int) -> dict:
@@ -448,12 +663,28 @@ class DiskLayoutTests(unittest.TestCase):
                     {"start": 2048, "size": 4096, "type": "c", "name": "boot"},
                     {"start": 6144, "size": 10240, "type": "83", "name": "root"},
                 ][:count]
-                return {"partitiontable": {"label": "dos", "unit": "sectors", "sectorsize": 512, "partitions": entries}}
+                return {
+                    "partitiontable": {
+                        "label": "dos",
+                        "unit": "sectors",
+                        "sectorsize": 512,
+                        "partitions": entries,
+                    }
+                }
 
-            ctx = self.make_context(base, writes=writes, table_factory=msdos_table, table="msdos", size_kib=8192)
+            ctx = self.make_context(
+                base,
+                writes=writes,
+                table_factory=msdos_table,
+                table="msdos",
+                size_kib=8192,
+            )
             ctx.profile.fs = "ext4"
 
-            with patch("mkimg.disk._attach_volume", return_value=SimpleNamespace(verify=lambda: None)):
+            with patch(
+                "mkimg.disk._attach_volume",
+                return_value=SimpleNamespace(verify=lambda: None),
+            ):
                 disk.layout(ctx, 4096)
 
             image = ctx.images["system"].read_bytes()

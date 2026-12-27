@@ -56,10 +56,21 @@ def layout(ctx: object, measured_kib: int) -> None:
 def _image_basename(name: object, suffix: object) -> str:
     if not isinstance(name, str) or not isinstance(suffix, str):
         raise ValueError("disk name and suffix must be strings")
-    for value, label, empty_ok in ((name, "disk name", False), (suffix, "disk suffix", True)):
-        if (not value and not empty_ok) or value in {".", ".."} or value.startswith("."):
+    for value, label, empty_ok in (
+        (name, "disk name", False),
+        (suffix, "disk suffix", True),
+    ):
+        if (
+            (not value and not empty_ok)
+            or value in {".", ".."}
+            or value.startswith(".")
+        ):
             raise ValueError(f"invalid {label}")
-        if any(char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-" for char in value):
+        if any(
+            char
+            not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
+            for char in value
+        ):
             raise ValueError(f"invalid {label}")
     return name + suffix + ".img"
 
@@ -80,7 +91,11 @@ def _parts(disk: object, profile: object) -> tuple[dict, ...]:
         label = getattr(raw, "label", "")
         if not isinstance(name, str) or not name or name in {".", ".."}:
             raise ValueError("partition names must be nonempty role names")
-        if any(char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-" for char in name):
+        if any(
+            char
+            not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
+            for char in name
+        ):
             raise ValueError(f"invalid partition role: {name!r}")
         if name in seen:
             raise ValueError(f"duplicate partition role: {name}")
@@ -88,7 +103,11 @@ def _parts(disk: object, profile: object) -> tuple[dict, ...]:
         for token, description in ((start, "start"), (end, "end")):
             if not isinstance(token, str) or not token or token.startswith("-"):
                 raise ValueError(f"partition {name} has invalid {description}")
-            if any(char not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.%+-" for char in token):
+            if any(
+                char
+                not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.%+-"
+                for char in token
+            ):
                 raise ValueError(f"partition {name} has invalid {description}")
         if not isinstance(hint, str):
             raise ValueError(f"partition {name} has invalid filesystem hint")
@@ -96,28 +115,36 @@ def _parts(disk: object, profile: object) -> tuple[dict, ...]:
             raise ValueError(f"partition {name} has invalid label")
         if any(ord(char) < 32 or ord(char) == 127 for char in label):
             raise ValueError(f"partition {name} has invalid label")
-        if len(set(flags)) != len(flags) or any(flag not in {"boot", "esp"} for flag in flags):
+        if len(set(flags)) != len(flags) or any(
+            flag not in {"boot", "esp"} for flag in flags
+        ):
             raise ValueError(f"partition {name} has invalid flags")
         resolved_hint = profile.fs if hint == "root" else hint
         if not isinstance(resolved_hint, str):
             raise ValueError(f"partition {name} has invalid filesystem hint")
-        parsed.append({
-            "name": name,
-            "start_token": start,
-            "end_token": end,
-            "hint": resolved_hint,
-            "flags": flags,
-            "label": label or name,
-        })
+        parsed.append(
+            {
+                "name": name,
+                "start_token": start,
+                "end_token": end,
+                "hint": resolved_hint,
+                "flags": flags,
+                "label": label or name,
+            }
+        )
     return tuple(parsed)
 
 
-def _open_source(config: Path, source: object, *, seed: bool = False) -> tuple[int, Path | None, int]:
+def _open_source(
+    config: Path, source: object, *, seed: bool = False
+) -> tuple[int, Path | None, int]:
     if isinstance(source, bytes):
         if seed:
             raise ValueError("disk seeds must be regular files")
         if not hasattr(os, "memfd_create"):
-            raise RuntimeError("memfd_create is required for byte-valued firmware sources")
+            raise RuntimeError(
+                "memfd_create is required for byte-valued firmware sources"
+            )
         fd = os.memfd_create("mkimage-firmware", os.MFD_CLOEXEC)
         try:
             _pwrite_all(fd, source, 0)
@@ -181,12 +208,18 @@ def _write_spec(ctx: object, config: Path, raw: object) -> dict:
     source = getattr(raw, "source", None)
     target = getattr(raw, "target", None)
     offset = _nonnegative_integer(getattr(raw, "offset", None), "write offset")
-    source_offset = _nonnegative_integer(getattr(raw, "source_offset", None), "source offset")
+    source_offset = _nonnegative_integer(
+        getattr(raw, "source_offset", None), "source offset"
+    )
     length = getattr(raw, "length", None)
     boot_code = getattr(raw, "boot_code", False)
     if target != "disk" and not isinstance(target, str):
         raise ValueError("write target must be disk or a partition role")
-    if isinstance(target, str) and target != "disk" and ("/" in target or "\\" in target):
+    if (
+        isinstance(target, str)
+        and target != "disk"
+        and ("/" in target or "\\" in target)
+    ):
         raise ValueError("write target must be a logical partition role")
     if length is not None:
         length = _positive_integer(length, "write length")
@@ -219,7 +252,12 @@ def _write_spec(ctx: object, config: Path, raw: object) -> dict:
     }
 
 
-def _validate_write_targets(writes: list[dict], early_writes: list[dict], parts: tuple[dict, ...], first_pass: int) -> None:
+def _validate_write_targets(
+    writes: list[dict],
+    early_writes: list[dict],
+    parts: tuple[dict, ...],
+    first_pass: int,
+) -> None:
     parts_by_name = {part["name"]: part for part in parts}
     first_pass_names = {part["name"] for part in parts[:first_pass]}
     for record in writes + early_writes:
@@ -230,9 +268,13 @@ def _validate_write_targets(writes: list[dict], early_writes: list[dict], parts:
         if part is None:
             raise ValueError(f"write target is not a partition role: {target}")
         if part["hint"]:
-            raise ValueError(f"write target is a filesystem partition, not raw: {target}")
+            raise ValueError(
+                f"write target is a filesystem partition, not raw: {target}"
+            )
         if record in early_writes and target not in first_pass_names:
-            raise ValueError(f"early write target is not created in first_pass: {target}")
+            raise ValueError(
+                f"early write target is not created in first_pass: {target}"
+            )
 
 
 def _disk_size_kib(profile: object, disk: object, measured_kib: int) -> int:
@@ -241,7 +283,9 @@ def _disk_size_kib(profile: object, disk: object, measured_kib: int) -> int:
         kib = _positive_integer(explicit, "disk.size_kib")
     else:
         measured = _positive_integer(measured_kib, "measured_kib")
-        slack = _nonnegative_integer(getattr(profile, "slack_kib", 0), "profile.slack_kib")
+        slack = _nonnegative_integer(
+            getattr(profile, "slack_kib", 0), "profile.slack_kib"
+        )
         if profile.fs == "ext4":
             slack += 1_100_000
         kib = measured + slack
@@ -250,13 +294,17 @@ def _disk_size_kib(profile: object, disk: object, measured_kib: int) -> int:
     return kib
 
 
-def _prepare_disk(ctx: object, disk: object, profile: object, measured_kib: int) -> dict:
+def _prepare_disk(
+    ctx: object, disk: object, profile: object, measured_kib: int
+) -> dict:
     try:
         table = disk.table
         if table not in {"gpt", "msdos"}:
             raise ValueError("disk table must be gpt or msdos")
         parts = _parts(disk, profile)
-        first_pass = _nonnegative_integer(getattr(disk, "first_pass", 0), "disk.first_pass")
+        first_pass = _nonnegative_integer(
+            getattr(disk, "first_pass", 0), "disk.first_pass"
+        )
         if first_pass > len(parts):
             raise ValueError("disk.first_pass exceeds partition count")
         writes_raw = tuple(getattr(disk, "writes", ()))
@@ -298,7 +346,9 @@ def _prepare_disk(ctx: object, disk: object, profile: object, measured_kib: int)
                 "path": seed_path,
                 "size": seed_size,
             }
-        reference = _resolve_layout(ctx, size_kib * 1024, table, parts, first_pass, seed_record)
+        reference = _resolve_layout(
+            ctx, size_kib * 1024, table, parts, first_pass, seed_record
+        )
         return {
             "reference": reference,
             "disk": disk,
@@ -326,7 +376,9 @@ def _open_image(run_dir: Path, filename: str, size: int) -> tuple[int, int, int]
     info = run_dir.lstat()
     if not stat.S_ISDIR(info.st_mode):
         raise ValueError("private run path is not a real directory")
-    directory_fd = os.open(run_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW)
+    directory_fd = os.open(
+        run_dir, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW
+    )
     try:
         fd = os.open(
             filename,
@@ -345,7 +397,9 @@ def _open_image(run_dir: Path, filename: str, size: int) -> tuple[int, int, int]
         os.posix_fallocate(fd, 0, size)
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_size != size:
-            raise ValueError("disk image allocation did not produce the requested regular file")
+            raise ValueError(
+                "disk image allocation did not produce the requested regular file"
+            )
         return fd, info.st_dev, info.st_ino
     except BaseException:
         os.close(fd)
@@ -354,7 +408,11 @@ def _open_image(run_dir: Path, filename: str, size: int) -> tuple[int, int, int]
 
 def _check_image_fd(fd: int, dev: int, ino: int, size: int) -> None:
     info = os.fstat(fd)
-    if not stat.S_ISREG(info.st_mode) or (info.st_dev, info.st_ino) != (dev, ino) or info.st_size != size:
+    if (
+        not stat.S_ISREG(info.st_mode)
+        or (info.st_dev, info.st_ino) != (dev, ino)
+        or info.st_size != size
+    ):
         raise ValueError("pinned image descriptor changed identity or size")
 
 
@@ -362,7 +420,16 @@ def _proc_fd(fd: int) -> str:
     return f"/proc/self/fd/{fd}"
 
 
-def _run_image(ctx: object, argv: list[str], fd: int, dev: int, ino: int, size: int, *, capture: bool = False) -> str | None:
+def _run_image(
+    ctx: object,
+    argv: list[str],
+    fd: int,
+    dev: int,
+    ino: int,
+    size: int,
+    *,
+    capture: bool = False,
+) -> str | None:
     _check_image_fd(fd, dev, ino, size)
     result = ctx.run(argv, capture=capture, pass_fds=(fd,))
     if capture:
@@ -393,7 +460,9 @@ def _table_from_json(output: str, image_size: int, expected_label: str) -> dict:
     if image_size % sector_size:
         raise ValueError("image size is not a whole number of sectors")
     total_sectors = image_size // sector_size
-    if any(isinstance(v, bool) or not isinstance(v, int) for v in (first_lba, last_lba)):
+    if any(
+        isinstance(v, bool) or not isinstance(v, int) for v in (first_lba, last_lba)
+    ):
         raise ValueError("sfdisk returned invalid usable-sector bounds")
     if first_lba < 1 or last_lba < first_lba or last_lba >= total_sectors:
         raise ValueError("sfdisk usable-sector bounds exceed the image")
@@ -408,11 +477,17 @@ def _table_from_json(output: str, image_size: int, expected_label: str) -> dict:
         if not isinstance(raw, dict):
             raise ValueError("sfdisk returned an invalid partition entry")
         device = raw_table.get("device")
-        if device and raw.get("node") != device + ("p" if device[-1].isdigit() else "") + str(number):
+        if device and raw.get("node") != device + (
+            "p" if device[-1].isdigit() else ""
+        ) + str(number):
             raise ValueError("unexpected partition number")
         start = raw.get("start")
         count = raw.get("size")
-        if any(isinstance(v, bool) or not isinstance(v, int) for v in (start, count)) or start < 0 or count <= 0:
+        if (
+            any(isinstance(v, bool) or not isinstance(v, int) for v in (start, count))
+            or start < 0
+            or count <= 0
+        ):
             raise ValueError("sfdisk returned an invalid partition extent")
         end = start + count
         if start < first_lba or end > last_lba + 1 or start < previous_end:
@@ -433,7 +508,15 @@ def _table_from_json(output: str, image_size: int, expected_label: str) -> dict:
     }
 
 
-def _read_table(ctx: object, fd: int, image_size: int, *, dev: int | None = None, ino: int | None = None, expected_label: str = "gpt") -> dict:
+def _read_table(
+    ctx: object,
+    fd: int,
+    image_size: int,
+    *,
+    dev: int | None = None,
+    ino: int | None = None,
+    expected_label: str = "gpt",
+) -> dict:
     if dev is None or ino is None:
         info = os.fstat(fd)
         dev = info.st_dev
@@ -457,7 +540,9 @@ def _same_seed_partition(actual: dict, expected: dict) -> bool:
     return all(actual.get(key) == expected.get(key) for key in keys if key in expected)
 
 
-def _expected_names(seed: dict | None, parts: tuple[dict, ...], *, gpt: bool) -> list[str]:
+def _expected_names(
+    seed: dict | None, parts: tuple[dict, ...], *, gpt: bool
+) -> list[str]:
     names = []
     if seed is not None:
         names.append(seed["partition"].get("name") or "")
@@ -466,10 +551,17 @@ def _expected_names(seed: dict | None, parts: tuple[dict, ...], *, gpt: bool) ->
     return names
 
 
-def _verify_table(table: dict, expected_count: int, expected_parts: tuple[dict, ...], seed: dict | None) -> None:
+def _verify_table(
+    table: dict,
+    expected_count: int,
+    expected_parts: tuple[dict, ...],
+    seed: dict | None,
+) -> None:
     actual = table["parts"]
     seed_count = 1 if seed is not None else 0
-    if len(actual) != expected_count or expected_count != seed_count + len(expected_parts):
+    if len(actual) != expected_count or expected_count != seed_count + len(
+        expected_parts
+    ):
         raise ValueError("partition count does not match the disk plan")
     if seed is not None and not _same_seed_partition(actual[0], seed["partition"]):
         raise ValueError("seed partition 1 geometry or identity changed")
@@ -480,7 +572,14 @@ def _verify_table(table: dict, expected_count: int, expected_parts: tuple[dict, 
             raise ValueError("GPT partition names or order do not match the disk plan")
 
 
-def _parted_args(parts: tuple[dict, ...], table: str, first_number: int, profile: object, *, create_label: bool) -> list[str]:
+def _parted_args(
+    parts: tuple[dict, ...],
+    table: str,
+    first_number: int,
+    profile: object,
+    *,
+    create_label: bool,
+) -> list[str]:
     args = ["parted", "--script", "--align", "optimal"]
     args.append("__DISK_FD__")
     if create_label:
@@ -498,8 +597,21 @@ def _parted_args(parts: tuple[dict, ...], table: str, first_number: int, profile
     return args
 
 
-def _apply_table(ctx: object, fd: int, dev: int, ino: int, image_size: int, table: str, parts: tuple[dict, ...], first_number: int, *, create_label: bool) -> None:
-    args = _parted_args(parts, table, first_number, ctx.profile, create_label=create_label)
+def _apply_table(
+    ctx: object,
+    fd: int,
+    dev: int,
+    ino: int,
+    image_size: int,
+    table: str,
+    parts: tuple[dict, ...],
+    first_number: int,
+    *,
+    create_label: bool,
+) -> None:
+    args = _parted_args(
+        parts, table, first_number, ctx.profile, create_label=create_label
+    )
     args[4] = _proc_fd(fd)
     _run_image(ctx, args, fd, dev, ino, image_size)
 
@@ -521,12 +633,19 @@ def _resolve_layout(ctx, size, table, parts, first_pass, seed):
             if len(original["parts"]) != 1:
                 raise ValueError("disk seed must contain exactly GPT partition 1")
             seed["partition"] = original["parts"][0]
-            _run_image(ctx, ["sgdisk", "-e", _proc_fd(fd)], fd, info.st_dev, info.st_ino, size)
+            _run_image(
+                ctx, ["sgdisk", "-e", _proc_fd(fd)], fd, info.st_dev, info.st_ino, size
+            )
             number = 2
         if first_pass:
             _apply_table(*args, parts[:first_pass], number, create_label=not seed)
         if parts[first_pass:]:
-            _apply_table(*args, parts[first_pass:], number + first_pass, create_label=not seed and not first_pass)
+            _apply_table(
+                *args,
+                parts[first_pass:],
+                number + first_pass,
+                create_label=not seed and not first_pass,
+            )
         result = _read_table(ctx, fd, size, expected_label=table)
         _verify_table(result, len(parts) + number - 1, parts, seed)
         return result
@@ -541,10 +660,14 @@ def _check_resolved(table, reference):
         expected = reference["parts"][number - 1]
         for field in ("start", "size", "type", "bootable", "attrs"):
             if part.get(field) != expected.get(field):
-                raise ValueError(f"partition {number} {field} differs from resolved layout")
+                raise ValueError(
+                    f"partition {number} {field} differs from resolved layout"
+                )
 
 
-def _copy_range(source_fd: int, target_fd: int, source_offset: int, target_offset: int, length: int) -> None:
+def _copy_range(
+    source_fd: int, target_fd: int, source_offset: int, target_offset: int, length: int
+) -> None:
     copied = 0
     while copied < length:
         amount = min(_CHUNK_SIZE, length - copied)
@@ -583,7 +706,13 @@ def _pwrite_all(fd: int, data: bytes, offset: int) -> None:
         written += count
 
 
-def _resolve_writes(records: list[dict], table: dict, parts: tuple[dict, ...], seed: dict | None, image_size: int) -> list[dict]:
+def _resolve_writes(
+    records: list[dict],
+    table: dict,
+    parts: tuple[dict, ...],
+    seed: dict | None,
+    image_size: int,
+) -> list[dict]:
     seed_count = 1 if seed is not None else 0
     planned_parts = {}
     for index, part in enumerate(parts):
@@ -600,10 +729,14 @@ def _resolve_writes(records: list[dict], table: dict, parts: tuple[dict, ...], s
         else:
             match = planned_parts.get(target)
             if match is None:
-                raise ValueError(f"write target is not a planned raw partition: {target}")
+                raise ValueError(
+                    f"write target is not a planned raw partition: {target}"
+                )
             part, actual = match
             if part["hint"]:
-                raise ValueError(f"write target is a filesystem partition, not raw: {target}")
+                raise ValueError(
+                    f"write target is a filesystem partition, not raw: {target}"
+                )
             if offset + length > actual["size"] * table["sector_size"]:
                 raise ValueError(f"write exceeds raw partition bounds: {target}")
             absolute = actual["start"] * table["sector_size"] + offset
@@ -617,7 +750,10 @@ def _resolve_writes(records: list[dict], table: dict, parts: tuple[dict, ...], s
 
     sector_size = table["sector_size"]
     if table["label"] == "gpt":
-        protected = ((0, table["first_lba"] * sector_size), ((table["last_lba"] + 1) * sector_size, image_size))
+        protected = (
+            (0, table["first_lba"] * sector_size),
+            ((table["last_lba"] + 1) * sector_size, image_size),
+        )
     else:
         protected = ((0, min(512, sector_size)),)
     for item in resolved:
@@ -628,7 +764,9 @@ def _resolve_writes(records: list[dict], table: dict, parts: tuple[dict, ...], s
             else:
                 for start, end in protected:
                     if item["absolute"] < end and start < item["end"]:
-                        raise ValueError("disk write overlaps protected MBR or GPT metadata")
+                        raise ValueError(
+                            "disk write overlaps protected MBR or GPT metadata"
+                        )
             for part in table["parts"]:
                 start = part["start"] * sector_size
                 end = part["end"] * sector_size
@@ -636,7 +774,7 @@ def _resolve_writes(records: list[dict], table: dict, parts: tuple[dict, ...], s
                     raise ValueError("disk write overlaps a partition")
 
     for index, left in enumerate(resolved):
-        for right in resolved[index + 1:]:
+        for right in resolved[index + 1 :]:
             if left["absolute"] < right["end"] and right["absolute"] < left["end"]:
                 raise ValueError("firmware writes overlap")
     return resolved
@@ -661,7 +799,9 @@ def _verify_record(record: dict, target_fd: int) -> None:
     remaining = record["length"]
     while remaining:
         amount = min(_CHUNK_SIZE, remaining)
-        if _pread_exact(record["source_fd"], amount, source_offset) != _pread_exact(target_fd, amount, target_offset):
+        if _pread_exact(record["source_fd"], amount, source_offset) != _pread_exact(
+            target_fd, amount, target_offset
+        ):
             raise OSError("firmware write readback did not match its source")
         source_offset += amount
         target_offset += amount
@@ -680,12 +820,17 @@ def _digest_range(fd: int, offset: int, length: int) -> bytes:
 
 def _is_vim4_pair(records: list[dict]) -> bool:
     front = any(
-        item["target"] == "disk" and item["boot_code"] and item["offset"] == 0
-        and item["source_offset"] == 0 and item["length"] == 442
+        item["target"] == "disk"
+        and item["boot_code"]
+        and item["offset"] == 0
+        and item["source_offset"] == 0
+        and item["length"] == 442
         for item in records
     )
     tail = any(
-        item["target"] == "disk" and item["offset"] == 512 and item["source_offset"] == 512
+        item["target"] == "disk"
+        and item["offset"] == 512
+        and item["source_offset"] == 512
         for item in records
     )
     return front and tail
@@ -705,7 +850,9 @@ def _attach_volume(image_fd: int, offset: int, length: int) -> object:
 
 def _layout_one(ctx: object, plan: dict) -> None:
     run_dir = Path(ctx.run_dir)
-    image_fd, image_dev, image_ino = _open_image(run_dir, plan["filename"], plan["size"])
+    image_fd, image_dev, image_ino = _open_image(
+        run_dir, plan["filename"], plan["size"]
+    )
     try:
         image_path = run_dir / plan["filename"]
         ctx.images[plan["name"]] = image_path
@@ -716,9 +863,21 @@ def _layout_one(ctx: object, plan: dict) -> None:
         if seed is not None:
             _copy_range(seed["fd"], image_fd, 0, 0, seed["size"])
             os.fsync(image_fd)
-            _run_image(ctx, ["sgdisk", "-e", _proc_fd(image_fd)], image_fd, image_dev, image_ino, plan["size"])
+            _run_image(
+                ctx,
+                ["sgdisk", "-e", _proc_fd(image_fd)],
+                image_fd,
+                image_dev,
+                image_ino,
+                plan["size"],
+            )
             seed_table = _read_table(
-                ctx, image_fd, plan["size"], dev=image_dev, ino=image_ino, expected_label="gpt"
+                ctx,
+                image_fd,
+                plan["size"],
+                dev=image_dev,
+                ino=image_ino,
+                expected_label="gpt",
             )
             _verify_table(seed_table, 1, (), seed)
             seed_part = seed_table["parts"][0]
@@ -733,16 +892,46 @@ def _layout_one(ctx: object, plan: dict) -> None:
         staged = first_pass > 0 or bool(early)
         if seed is None and staged:
             initial_parts = plan["parts"][:first_pass]
-            _apply_table(ctx, image_fd, image_dev, image_ino, plan["size"], table_label, initial_parts, 1, create_label=True)
+            _apply_table(
+                ctx,
+                image_fd,
+                image_dev,
+                image_ino,
+                plan["size"],
+                table_label,
+                initial_parts,
+                1,
+                create_label=True,
+            )
             stage_table = _read_table(
-                ctx, image_fd, plan["size"], dev=image_dev, ino=image_ino, expected_label=table_label
+                ctx,
+                image_fd,
+                plan["size"],
+                dev=image_dev,
+                ino=image_ino,
+                expected_label=table_label,
             )
             _verify_table(stage_table, first_pass, initial_parts, None)
         elif seed is not None and staged and first_pass:
             initial_parts = plan["parts"][:first_pass]
-            _apply_table(ctx, image_fd, image_dev, image_ino, plan["size"], table_label, initial_parts, 2, create_label=False)
+            _apply_table(
+                ctx,
+                image_fd,
+                image_dev,
+                image_ino,
+                plan["size"],
+                table_label,
+                initial_parts,
+                2,
+                create_label=False,
+            )
             stage_table = _read_table(
-                ctx, image_fd, plan["size"], dev=image_dev, ino=image_ino, expected_label=table_label
+                ctx,
+                image_fd,
+                plan["size"],
+                dev=image_dev,
+                ino=image_ino,
+                expected_label=table_label,
             )
             _verify_table(stage_table, 1 + first_pass, initial_parts, seed)
         elif seed is not None and staged:
@@ -756,44 +945,92 @@ def _layout_one(ctx: object, plan: dict) -> None:
             if stage_table is None:
                 raise ValueError("early writes have no verified first-pass table")
             _check_resolved(stage_table, plan["reference"])
-            early_ranges = _resolve_writes(early, stage_table, initial_parts, seed, plan["size"])
+            early_ranges = _resolve_writes(
+                early, stage_table, initial_parts, seed, plan["size"]
+            )
             for record in early_ranges:
                 _write_record(record, image_fd)
             os.fsync(image_fd)
 
         if seed is None and not staged:
-            _apply_table(ctx, image_fd, image_dev, image_ino, plan["size"], table_label, plan["parts"], 1, create_label=True)
+            _apply_table(
+                ctx,
+                image_fd,
+                image_dev,
+                image_ino,
+                plan["size"],
+                table_label,
+                plan["parts"],
+                1,
+                create_label=True,
+            )
         elif seed is not None and not staged and plan["parts"]:
-            _apply_table(ctx, image_fd, image_dev, image_ino, plan["size"], table_label, plan["parts"], 2, create_label=False)
+            _apply_table(
+                ctx,
+                image_fd,
+                image_dev,
+                image_ino,
+                plan["size"],
+                table_label,
+                plan["parts"],
+                2,
+                create_label=False,
+            )
         elif staged:
             remaining = plan["parts"][first_pass:]
             if remaining:
                 first_number = (2 if seed is not None else 1) + first_pass
-                _apply_table(ctx, image_fd, image_dev, image_ino, plan["size"], table_label, remaining, first_number, create_label=False)
+                _apply_table(
+                    ctx,
+                    image_fd,
+                    image_dev,
+                    image_ino,
+                    plan["size"],
+                    table_label,
+                    remaining,
+                    first_number,
+                    create_label=False,
+                )
 
         final_table = _read_table(
-            ctx, image_fd, plan["size"], dev=image_dev, ino=image_ino, expected_label=table_label
+            ctx,
+            image_fd,
+            plan["size"],
+            dev=image_dev,
+            ino=image_ino,
+            expected_label=table_label,
         )
-        _verify_table(final_table, (1 if seed is not None else 0) + len(plan["parts"]), plan["parts"], seed)
+        _verify_table(
+            final_table,
+            (1 if seed is not None else 0) + len(plan["parts"]),
+            plan["parts"],
+            seed,
+        )
         _check_resolved(final_table, plan["reference"])
         if seed is not None and seed_table is not None:
             if final_table["first_lba"] != seed_table["first_lba"]:
                 raise ValueError("seed GPT first usable sector changed")
 
         all_records = plan["early_writes"] + plan["writes"]
-        resolved = _resolve_writes(all_records, final_table, plan["parts"], seed, plan["size"])
+        resolved = _resolve_writes(
+            all_records, final_table, plan["parts"], seed, plan["size"]
+        )
         if len(plan["early_writes"]):
-            for record in resolved[:len(plan["early_writes"])]:
+            for record in resolved[: len(plan["early_writes"])]:
                 _verify_record(record, image_fd)
-        normal_ranges = resolved[len(plan["early_writes"]):]
-        gap_snapshot = _pread_exact(image_fd, 70, 442) if _is_vim4_pair(all_records) else None
+        normal_ranges = resolved[len(plan["early_writes"]) :]
+        gap_snapshot = (
+            _pread_exact(image_fd, 70, 442) if _is_vim4_pair(all_records) else None
+        )
         for record in normal_ranges:
             _write_record(record, image_fd)
         os.fsync(image_fd)
         for record in resolved:
             _verify_record(record, image_fd)
         if gap_snapshot is not None and _pread_exact(image_fd, 70, 442) != gap_snapshot:
-            raise OSError("VIM4 protected bytes [442, 512) changed during firmware writes")
+            raise OSError(
+                "VIM4 protected bytes [442, 512) changed during firmware writes"
+            )
         if seed is not None and seed_digest is not None:
             seed_part = final_table["parts"][0]
             actual_digest = _digest_range(

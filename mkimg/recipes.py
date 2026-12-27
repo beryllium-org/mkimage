@@ -19,11 +19,7 @@ def _boot_and_root(
 def edk2(board, *, seed=None):
     if seed is None:
         seed = (
-            "/usr/share/edk2/devel/"
-            + board
-            + "/"
-            + board
-            + "_UEFI_Release_latest.img"
+            "/usr/share/edk2/devel/" + board + "/" + board + "_UEFI_Release_latest.img"
         )
     return Disk(
         # The seed supplies p1; only its p2 boot and p3 root are added here.
@@ -102,9 +98,7 @@ def rock4():
 
 def vim4():
     return Disk(
-        parts=_boot_and_root(
-            "16M", "528M", boot_hint="ext4", boot_flags=("boot",)
-        ),
+        parts=_boot_and_root("16M", "528M", boot_hint="ext4", boot_flags=("boot",)),
         table="msdos",
         writes=(
             # Keep bytes 442..511 untouched between these two copies.

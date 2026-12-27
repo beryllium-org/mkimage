@@ -58,8 +58,15 @@ def _tree_snapshot(root: Path) -> tuple[tuple[object, ...], ...]:
         elif stat.S_ISREG(info.st_mode):
             data = path.read_bytes()
             entries.append(
-                (*identity, "file", len(data), hashlib.sha256(data).hexdigest(), data,
-                 info.st_mtime_ns, info.st_ctime_ns)
+                (
+                    *identity,
+                    "file",
+                    len(data),
+                    hashlib.sha256(data).hexdigest(),
+                    data,
+                    info.st_mtime_ns,
+                    info.st_ctime_ns,
+                )
             )
         elif stat.S_ISLNK(info.st_mode):
             entries.append((*identity, "symlink", os.readlink(path)))
@@ -70,12 +77,16 @@ def _tree_snapshot(root: Path) -> tuple[tuple[object, ...], ...]:
     return tuple(entries)
 
 
-def _guest_state_snapshot() -> tuple[bytes, tuple[str, ...], tuple[tuple[str, int], ...]]:
+def _guest_state_snapshot() -> (
+    tuple[bytes, tuple[str, ...], tuple[tuple[str, int], ...]]
+):
     """Read inventories only; never open a block node or mutate guest state."""
     mountinfo = Path("/proc/self/mountinfo").read_bytes()
     sys_block = Path("/sys/block")
     loops = tuple(
-        sorted(entry.name for entry in sys_block.iterdir() if entry.name.startswith("loop"))
+        sorted(
+            entry.name for entry in sys_block.iterdir() if entry.name.startswith("loop")
+        )
     )
     devices = []
     for entry in Path("/dev").iterdir():
@@ -85,7 +96,9 @@ def _guest_state_snapshot() -> tuple[bytes, tuple[str, ...], tuple[tuple[str, in
     return mountinfo, loops, tuple(sorted(devices))
 
 
-def _snapshots(base: Path, sentinels: tuple[Path, ...]) -> tuple[object, object, object]:
+def _snapshots(
+    base: Path, sentinels: tuple[Path, ...]
+) -> tuple[object, object, object]:
     return _tree_snapshot(base), _sentinel_snapshot(sentinels), _guest_state_snapshot()
 
 
@@ -138,7 +151,9 @@ def _runtime_refusal(
     run_process.assert_not_called()
     attach.assert_not_called()
     _assert_unchanged(case, base, sentinels, before)
-    case.assertTrue(rejected, "unsafe runtime roots must be rejected before run creation")
+    case.assertTrue(
+        rejected, "unsafe runtime roots must be rejected before run creation"
+    )
 
 
 class RefusalMatrixTests(unittest.TestCase):
@@ -193,7 +208,9 @@ class RefusalMatrixTests(unittest.TestCase):
                     out = work / "nested-output"
                     out.mkdir(mode=0o700)
                 elif name == "nonempty-work":
-                    (work / "preexisting-work-data").write_bytes(b"must remain untouched")
+                    (work / "preexisting-work-data").write_bytes(
+                        b"must remain untouched"
+                    )
                 elif name == "protected-output-root":
                     out = Path("/usr")
 
@@ -229,7 +246,9 @@ class RefusalMatrixTests(unittest.TestCase):
                 inside(root, str(root / "real.bin"))
             _assert_unchanged(self, base, sentinels, before)
 
-    def test_disk_refuses_sentinel_and_device_looking_write_targets_before_layout(self) -> None:
+    def test_disk_refuses_sentinel_and_device_looking_write_targets_before_layout(
+        self,
+    ) -> None:
         targets = (
             "sentinel-a",
             "sentinel-b",
@@ -242,7 +261,9 @@ class RefusalMatrixTests(unittest.TestCase):
             "not/a/partition",
         )
         for target in targets:
-            with self.subTest(target=target), tempfile.TemporaryDirectory() as temporary:
+            with self.subTest(
+                target=target
+            ), tempfile.TemporaryDirectory() as temporary:
                 base = Path(temporary)
                 sentinels = _make_sentinels(base)
                 config = base / "config"
@@ -305,7 +326,9 @@ class RefusalMatrixTests(unittest.TestCase):
                     source_path = "sentinel-link.bin"
                 plan = Disk(
                     parts=(Part("root", "1M", "8M", hint="root"),),
-                    writes=(Write(source_path, target="disk", offset=20_000, length=1),),
+                    writes=(
+                        Write(source_path, target="disk", offset=20_000, length=1),
+                    ),
                     size_kib=8192,
                 )
                 calls: list[tuple[str, ...]] = []
@@ -351,7 +374,9 @@ class RefusalMatrixTests(unittest.TestCase):
                 ctx = SimpleNamespace(
                     config=config,
                     stage=stage,
-                    profile=SimpleNamespace(replacements=((source_name, "copied.bin"),)),
+                    profile=SimpleNamespace(
+                        replacements=((source_name, "copied.bin"),)
+                    ),
                 )
                 before = _snapshots(base, sentinels)
                 with patch.object(rootfs, "_copy_entry") as copy_entry:
@@ -380,7 +405,9 @@ class RefusalMatrixTests(unittest.TestCase):
 
     def test_publish_refuses_symlinks_to_sentinels_before_staging(self) -> None:
         for sentinel in ("a", "b"):
-            with self.subTest(sentinel=sentinel), tempfile.TemporaryDirectory() as temporary:
+            with self.subTest(
+                sentinel=sentinel
+            ), tempfile.TemporaryDirectory() as temporary:
                 base = Path(temporary)
                 sentinels = _make_sentinels(base)
                 config = base / "config"
@@ -391,7 +418,9 @@ class RefusalMatrixTests(unittest.TestCase):
                 image.write_bytes(b"safe source image")
                 name = "link-{}-{{version}}".format(sentinel)
                 target = sentinels[0 if sentinel == "a" else 1]
-                (sentinels[0].parent / (name.format(version="proof") + ".img")).symlink_to(target)
+                (
+                    sentinels[0].parent / (name.format(version="proof") + ".img")
+                ).symlink_to(target)
                 ctx = SimpleNamespace(
                     config=config,
                     out=sentinels[0].parent,
@@ -503,7 +532,9 @@ class RefusalMatrixTests(unittest.TestCase):
                     try:
                         with (
                             patch.object(runtime, "device", return_value="/dev/loop0"),
-                            patch.object(runtime, "_ensure_mountpoint", side_effect=swap_to_link),
+                            patch.object(
+                                runtime, "_ensure_mountpoint", side_effect=swap_to_link
+                            ),
                             patch.object(runtime, "_run_process") as run_process,
                         ):
                             with self.assertRaises(ValueError):

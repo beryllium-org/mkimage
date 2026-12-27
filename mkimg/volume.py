@@ -38,14 +38,18 @@ BLKGETSIZE64 = _ioc(2, 0x12, 114, _SIZE_T_BYTES)
 def _huge_encode_dev(device):
     # include/linux/kdev_t.h: huge_encode_dev delegates to new_encode_dev.
     major, minor = os.major(device), os.minor(device)
-    return (minor & 0xff) | (major << 8) | ((minor & ~0xff) << 12)
+    return (minor & 0xFF) | (major << 8) | ((minor & ~0xFF) << 12)
 
 
 def _validate_arguments(image_fd, offset, length):
     if not isinstance(image_fd, int) or isinstance(image_fd, bool) or image_fd < 0:
         raise ValueError("image_fd must be a nonnegative file descriptor")
-    if (not isinstance(offset, int) or isinstance(offset, bool)
-            or not isinstance(length, int) or isinstance(length, bool)):
+    if (
+        not isinstance(offset, int)
+        or isinstance(offset, bool)
+        or not isinstance(length, int)
+        or isinstance(length, bool)
+    ):
         raise TypeError("offset and length must be integers")
     if offset < 0 or length <= 0:
         raise ValueError("offset must be nonnegative and length must be positive")
@@ -56,9 +60,20 @@ def _validate_arguments(image_fd, offset, length):
 def _configure_bytes(image_fd, offset, length):
     info = struct.pack(
         _INFO64_FORMAT,
-        0, 0, 0, offset, length,
-        0, 0, 0, LO_FLAGS_AUTOCLEAR,
-        b"", b"", b"", 0, 0,
+        0,
+        0,
+        0,
+        offset,
+        length,
+        0,
+        0,
+        0,
+        LO_FLAGS_AUTOCLEAR,
+        b"",
+        b"",
+        b"",
+        0,
+        0,
     )
     return struct.pack("=II", image_fd, 0) + info + struct.pack("=8Q", *([0] * 8))
 
@@ -84,13 +99,20 @@ class Volume:
     """Own one verified loop fd and its pinned backing-file descriptor."""
 
     __slots__ = (
-        "fd", "_backing_fd", "_backing_dev", "_backing_inode",
-        "_backing_rdev", "_offset", "_length", "_loop_index",
+        "fd",
+        "_backing_fd",
+        "_backing_dev",
+        "_backing_inode",
+        "_backing_rdev",
+        "_offset",
+        "_length",
+        "_loop_index",
         "_loop_rdev",
     )
 
-    def __init__(self, fd, backing_fd, backing_stat, offset, length,
-                 loop_index, loop_rdev):
+    def __init__(
+        self, fd, backing_fd, backing_stat, offset, length, loop_index, loop_rdev
+    ):
         self.fd = fd
         self._backing_fd = backing_fd
         self._backing_dev = backing_stat.st_dev
@@ -152,8 +174,13 @@ class Volume:
                 _close_fd(closing_control_fd)
 
                 volume = cls(
-                    loop_fd, backing_fd, backing_stat, offset, length,
-                    loop_index, loop_stat.st_rdev,
+                    loop_fd,
+                    backing_fd,
+                    backing_stat,
+                    offset,
+                    length,
+                    loop_index,
+                    loop_stat.st_rdev,
                 )
                 loop_fd = -1
                 backing_fd = -1
@@ -183,9 +210,11 @@ class Volume:
             raise RuntimeError("pinned loop backing fd is no longer regular")
         if not stat.S_ISBLK(loop_stat.st_mode):
             raise RuntimeError("pinned loop fd is no longer a block device")
-        if (backing_stat.st_dev != self._backing_dev
-                or backing_stat.st_ino != self._backing_inode
-                or backing_stat.st_rdev != self._backing_rdev):
+        if (
+            backing_stat.st_dev != self._backing_dev
+            or backing_stat.st_ino != self._backing_inode
+            or backing_stat.st_rdev != self._backing_rdev
+        ):
             raise RuntimeError("pinned loop backing identity changed")
         if self._offset + self._length > backing_stat.st_size:
             raise RuntimeError("pinned loop range exceeds the current backing file")
@@ -193,16 +222,31 @@ class Volume:
             raise RuntimeError("loop device identity changed")
 
         info = _status(self.fd)
-        (device, inode, rdevice, offset, size_limit, number,
-         _encrypt_type, _key_size, flags, _name, _crypt_name,
-         _key, _init0, _init1) = info
-        if (device != _huge_encode_dev(self._backing_dev)
-                or inode != self._backing_inode
-                or rdevice != _huge_encode_dev(self._backing_rdev)
-                or number != self._loop_index
-                or offset != self._offset
-                or size_limit != self._length
-                or flags != LO_FLAGS_AUTOCLEAR):
+        (
+            device,
+            inode,
+            rdevice,
+            offset,
+            size_limit,
+            number,
+            _encrypt_type,
+            _key_size,
+            flags,
+            _name,
+            _crypt_name,
+            _key,
+            _init0,
+            _init1,
+        ) = info
+        if (
+            device != _huge_encode_dev(self._backing_dev)
+            or inode != self._backing_inode
+            or rdevice != _huge_encode_dev(self._backing_rdev)
+            or number != self._loop_index
+            or offset != self._offset
+            or size_limit != self._length
+            or flags != LO_FLAGS_AUTOCLEAR
+        ):
             raise RuntimeError("loop status does not match the pinned image range")
         if _block_size(self.fd) != self._length:
             raise RuntimeError("loop block-device size does not match the image range")

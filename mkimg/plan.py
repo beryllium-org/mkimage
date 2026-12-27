@@ -10,7 +10,9 @@ from .rootfs import permission_map
 
 
 _PART_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*\Z")
-_POSITION = re.compile(r"([0-9]+(?:\.[0-9]+)?)(B|KB|MB|GB|TB|KiB|MiB|GiB|TiB|K|M|G|T|s)?\Z", re.IGNORECASE)
+_POSITION = re.compile(
+    r"([0-9]+(?:\.[0-9]+)?)(B|KB|MB|GB|TB|KiB|MiB|GiB|TiB|K|M|G|T|s)?\Z", re.IGNORECASE
+)
 _PERCENT = re.compile(r"([0-9]+(?:\.[0-9]+)?)%\Z")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _STAGES = (
@@ -77,7 +79,9 @@ class Disk:
     def __post_init__(self) -> None:
         object.__setattr__(self, "parts", _sequence_tuple(self.parts, "parts"))
         object.__setattr__(self, "writes", _sequence_tuple(self.writes, "writes"))
-        object.__setattr__(self, "early_writes", _sequence_tuple(self.early_writes, "early_writes"))
+        object.__setattr__(
+            self, "early_writes", _sequence_tuple(self.early_writes, "early_writes")
+        )
 
 
 @dataclass(frozen=True)
@@ -104,7 +108,9 @@ class Hook:
     requires: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "requires", _sequence_tuple(self.requires, "hook requirements"))
+        object.__setattr__(
+            self, "requires", _sequence_tuple(self.requires, "hook requirements")
+        )
 
 
 @dataclass(frozen=True)
@@ -136,7 +142,10 @@ class Profile:
         object.__setattr__(
             self,
             "replacements",
-            tuple(_sequence_tuple(replacement, "replacement") for replacement in replacements),
+            tuple(
+                _sequence_tuple(replacement, "replacement")
+                for replacement in replacements
+            ),
         )
         object.__setattr__(self, "hooks", _sequence_tuple(self.hooks, "hooks"))
         if isinstance(self.permissions, dict):
@@ -313,7 +322,9 @@ def _position_bound(value: str, disk_size: int | None) -> int | None:
     return _position_value(value)
 
 
-def _part_extent(part: Part, disk_size: int | None = None) -> tuple[int, int | None] | None:
+def _part_extent(
+    part: Part, disk_size: int | None = None
+) -> tuple[int, int | None] | None:
     start = _position_bound(part.start, disk_size)
     end = _position_bound(part.end, disk_size)
     if start is not None and end is not None:
@@ -322,14 +333,20 @@ def _part_extent(part: Part, disk_size: int | None = None) -> tuple[int, int | N
         return start, end
     start_pct = _PERCENT.fullmatch(part.start)
     end_pct = _PERCENT.fullmatch(part.end)
-    if start_pct and end_pct and Decimal(end_pct.group(1)) <= Decimal(start_pct.group(1)):
+    if (
+        start_pct
+        and end_pct
+        and Decimal(end_pct.group(1)) <= Decimal(start_pct.group(1))
+    ):
         _fail(f"partition {part.name!r} has empty or reversed bounds")
     if start is not None:
         return start, end
     return None
 
 
-def _source_size(base: Path, source: str | Path | bytes, field: str) -> tuple[int, str | None]:
+def _source_size(
+    base: Path, source: str | Path | bytes, field: str
+) -> tuple[int, str | None]:
     if isinstance(source, bytes):
         return len(source), None
     if not isinstance(source, (str, Path)):
@@ -347,18 +364,25 @@ def _write_info(base: Path, write: Write, field: str) -> _WriteInfo:
     if write.target != "disk":
         _check_name(write.target, "write target")
     source_size, source_path = _source_size(base, write.source, field)
-    for value, name in ((write.offset, "offset"), (write.source_offset, "source_offset")):
+    for value, name in (
+        (write.offset, "offset"),
+        (write.source_offset, "source_offset"),
+    ):
         if isinstance(value, bool) or not isinstance(value, int) or value < 0:
             _fail(f"write {name} must be a non-negative integer")
     if write.length is not None and (
-        isinstance(write.length, bool) or not isinstance(write.length, int) or write.length <= 0
+        isinstance(write.length, bool)
+        or not isinstance(write.length, int)
+        or write.length <= 0
     ):
         _fail("write length must be a positive integer or None")
     if not isinstance(write.boot_code, bool):
         _fail("write boot_code must be boolean")
     if write.source_offset >= source_size:
         _fail(f"write source bounds exceed source size ({source_size} bytes)")
-    effective_length = source_size - write.source_offset if write.length is None else write.length
+    effective_length = (
+        source_size - write.source_offset if write.length is None else write.length
+    )
     if write.source_offset + effective_length > source_size:
         _fail(f"write source bounds exceed source size ({source_size} bytes)")
     return _WriteInfo(write, source_size, effective_length, source_path)
@@ -373,32 +397,52 @@ def _validate_permissions(permissions: object) -> None:
         _fail("permissions must be a known preset or a legacy mapping")
     for path, values in permissions.items():
         text = _check_text(path, "permission path")
-        if text == "/" or not text.startswith("/") or "\\" in text or _CONTROL.search(text):
+        if (
+            text == "/"
+            or not text.startswith("/")
+            or "\\" in text
+            or _CONTROL.search(text)
+        ):
             _fail(f"unsafe permission path: {text!r}")
         components = text[1:].split("/")
         if any(component in (".", "..") for component in components):
             _fail(f"unsafe permission path: {text!r}")
-        if any(not component for component in components[:-1]) or (not components[-1] and not text.endswith("/")):
+        if any(not component for component in components[:-1]) or (
+            not components[-1] and not text.endswith("/")
+        ):
             _fail(f"unsafe permission path: {text!r}")
         if not isinstance(values, (tuple, list)) or len(values) != 3:
             _fail(f"permission entry {text!r} must contain uid, gid and mode")
         uid, gid, mode = values
         for owner in (uid, gid):
-            if isinstance(owner, bool) or not isinstance(owner, (int, str)) or (isinstance(owner, int) and owner < 0) or (isinstance(owner, str) and not owner):
+            if (
+                isinstance(owner, bool)
+                or not isinstance(owner, (int, str))
+                or (isinstance(owner, int) and owner < 0)
+                or (isinstance(owner, str) and not owner)
+            ):
                 _fail(f"permission entry {text!r} has an invalid uid or gid")
         if not isinstance(mode, str) or not mode or "\\x00" in mode or "/" in mode:
             _fail(f"permission entry {text!r} has an invalid mode")
 
 
 def _validate_profile_fields(profile: Profile) -> None:
-    if isinstance(profile.api, bool) or not isinstance(profile.api, int) or profile.api != 2:
+    if (
+        isinstance(profile.api, bool)
+        or not isinstance(profile.api, int)
+        or profile.api != 2
+    ):
         _fail("profile api must be 2")
     arch = _check_text(profile.arch, "architecture")
     if arch not in _SUPPORTED_ARCHES:
         _fail(f"unsupported architecture: {arch!r}")
     _check_text(profile.edition, "edition")
     name = _check_text(profile.name, "profile name")
-    if "{version}" not in name or "{" in name.replace("{version}", "") or "}" in name.replace("{version}", ""):
+    if (
+        "{version}" not in name
+        or "{" in name.replace("{version}", "")
+        or "}" in name.replace("{version}", "")
+    ):
         _fail("profile name must contain a literal {version} placeholder")
     if "/" in name or "\\" in name or _CONTROL.search(name):
         _fail(f"unsafe profile name: {name!r}")
@@ -420,7 +464,11 @@ def _validate_profile_fields(profile: Profile) -> None:
         _fail(f"unsafe boot mount path: {mount!r}")
     if not isinstance(profile.simple_vfat, bool) or not isinstance(profile.net, bool):
         _fail("simple_vfat and net must be booleans")
-    if isinstance(profile.slack_kib, bool) or not isinstance(profile.slack_kib, int) or profile.slack_kib < 0:
+    if (
+        isinstance(profile.slack_kib, bool)
+        or not isinstance(profile.slack_kib, int)
+        or profile.slack_kib < 0
+    ):
         _fail("slack_kib must be a non-negative integer")
     _validate_permissions(profile.permissions)
     if profile.metadata is not None:
@@ -428,7 +476,11 @@ def _validate_profile_fields(profile: Profile) -> None:
             _fail("metadata must be Metadata or None")
         _check_text(profile.metadata.match, "metadata match")
         _check_text(profile.metadata.description, "metadata description")
-        if isinstance(profile.metadata.duration, bool) or not isinstance(profile.metadata.duration, int) or profile.metadata.duration <= 0:
+        if (
+            isinstance(profile.metadata.duration, bool)
+            or not isinstance(profile.metadata.duration, int)
+            or profile.metadata.duration <= 0
+        ):
             _fail("metadata duration must be a positive integer")
 
 
@@ -450,7 +502,10 @@ def _validate_disk(
     _check_suffix(disk.suffix, "disk suffix")
     if disk.table not in ("gpt", "msdos"):
         _fail(f"invalid table type for disk {disk.name!r}: {disk.table!r}")
-    if isinstance(disk.size_kib, bool) or (disk.size_kib is not None and (not isinstance(disk.size_kib, int) or disk.size_kib <= 0)):
+    if isinstance(disk.size_kib, bool) or (
+        disk.size_kib is not None
+        and (not isinstance(disk.size_kib, int) or disk.size_kib <= 0)
+    ):
         _fail(f"disk {disk.name!r} size_kib must be a positive integer or None")
     if disk.seed is not None:
         if disk.table != "gpt":
@@ -458,13 +513,20 @@ def _validate_disk(
         if not isinstance(disk.seed, (str, Path)):
             _fail("disk seed must be a path")
         _seed_path(base, disk.seed, host=host)
-    if isinstance(disk.first_pass, bool) or not isinstance(disk.first_pass, int) or not 0 <= disk.first_pass <= len(disk.parts):
+    if (
+        isinstance(disk.first_pass, bool)
+        or not isinstance(disk.first_pass, int)
+        or not 0 <= disk.first_pass <= len(disk.parts)
+    ):
         _fail(f"disk {disk.name!r} first_pass is outside partition bounds")
     if disk.early_writes and disk.first_pass == 0:
         _fail(f"disk {disk.name!r} early_writes require a nonzero first_pass")
     if not disk.parts:
         _fail(f"disk {disk.name!r} must declare partitions")
-    if not any(isinstance(part, Part) and part.name == "root" for part in disk.parts) and disk.size_kib is None:
+    if (
+        not any(isinstance(part, Part) and part.name == "root" for part in disk.parts)
+        and disk.size_kib is None
+    ):
         _fail(f"non-root disk {disk.name!r} requires explicit size_kib")
 
     parts_by_name: dict[str, Part] = {}
@@ -480,7 +542,9 @@ def _validate_disk(
             _fail(f"duplicate partition role: {part.name!r}")
         roles.add(part.name)
         parts_by_name[part.name] = part
-        if not isinstance(part.hint, str) or (part.hint and not _HINT.fullmatch(part.hint)):
+        if not isinstance(part.hint, str) or (
+            part.hint and not _HINT.fullmatch(part.hint)
+        ):
             _fail(f"invalid filesystem hint for partition {part.name!r}: {part.hint!r}")
         if part.name == "boot" and not part.hint:
             _fail(
@@ -492,69 +556,112 @@ def _validate_disk(
         extent = _part_extent(part, disk_size)
         if extent is not None:
             extents.append((part.name, extent[0], extent[1]))
-            if disk_size is not None and extent[1] is not None and extent[1] > disk_size:
+            if (
+                disk_size is not None
+                and extent[1] is not None
+                and extent[1] > disk_size
+            ):
                 _fail(f"partition {part.name!r} exceeds disk {disk.name!r} size")
         if isinstance(part.flags, (str, bytes)):
             _fail(f"partition {part.name!r} flags must be a sequence")
         if any(not isinstance(flag, str) for flag in part.flags):
             _fail(f"partition {part.name!r} flags must be text")
-        if len(set(part.flags)) != len(part.flags) or any(flag not in ("boot", "esp") for flag in part.flags):
+        if len(set(part.flags)) != len(part.flags) or any(
+            flag not in ("boot", "esp") for flag in part.flags
+        ):
             _fail(f"invalid or duplicate flags for partition {part.name!r}")
         if disk.table == "msdos" and "esp" in part.flags:
             _fail(f"msdos partition {part.name!r} cannot use the GPT esp flag")
-        label = _check_text(part.label, f"partition {part.name} label", allow_empty=True)
+        label = _check_text(
+            part.label, f"partition {part.name} label", allow_empty=True
+        )
         if _CONTROL.search(label):
             _fail(f"unsafe partition label for {part.name!r}")
     for index, (name, start, end) in enumerate(extents):
         for other_name, other_start, other_end in extents[index + 1 :]:
-            if (end is None or other_start < end) and (other_end is None or start < other_end):
+            if (end is None or other_start < end) and (
+                other_end is None or start < other_end
+            ):
                 _fail(f"partition bounds overlap: {name!r} and {other_name!r}")
 
     for write in disk.early_writes:
         info = _write_info(base, write, "early write")
         if info.write.target != "disk" and info.write.target not in parts_by_name:
-            _fail(f"early write target {info.write.target!r} is not a partition on disk {disk.name!r}")
-        if info.write.target != "disk" and info.write.target not in {part.name for part in disk.parts[: disk.first_pass]}:
-            _fail(f"early write target {info.write.target!r} is not created in first_pass")
+            _fail(
+                f"early write target {info.write.target!r} is not a partition on disk {disk.name!r}"
+            )
+        if info.write.target != "disk" and info.write.target not in {
+            part.name for part in disk.parts[: disk.first_pass]
+        }:
+            _fail(
+                f"early write target {info.write.target!r} is not created in first_pass"
+            )
     write_infos = [(_write_info(base, write, "write"), False) for write in disk.writes]
-    write_infos.extend((_write_info(base, write, "early write"), True) for write in disk.early_writes)
+    write_infos.extend(
+        (_write_info(base, write, "early write"), True) for write in disk.early_writes
+    )
     all_ranges: dict[str, list[tuple[int, int, bool]]] = {}
     for info, early in write_infos:
         write = info.write
         if disk.seed is not None and write.target == "disk":
-            _fail(f"disk write cannot target a seeded disk with unknown preserved regions: {disk.name!r}")
+            _fail(
+                f"disk write cannot target a seeded disk with unknown preserved regions: {disk.name!r}"
+            )
         if write.boot_code and (
             write.target != "disk"
             or write.offset != 0
             or write.offset + info.effective_length > 446
         ):
-            _fail("boot-code write must target disk byte zero and remain within [0, 446)")
+            _fail(
+                "boot-code write must target disk byte zero and remain within [0, 446)"
+            )
         if write.target != "disk":
             part = parts_by_name.get(write.target)
             if part is None:
-                _fail(f"write target {write.target!r} is not a partition on disk {disk.name!r}")
+                _fail(
+                    f"write target {write.target!r} is not a partition on disk {disk.name!r}"
+                )
             if part.hint:
                 _fail(f"write target {write.target!r} must name a raw partition")
-            if early and write.target not in {item.name for item in disk.parts[: disk.first_pass]}:
-                _fail(f"early write target {write.target!r} is not created in first_pass")
+            if early and write.target not in {
+                item.name for item in disk.parts[: disk.first_pass]
+            }:
+                _fail(
+                    f"early write target {write.target!r} is not created in first_pass"
+                )
             extent = _part_extent(part, disk_size)
-            if extent is not None and extent[1] is not None and write.offset + info.effective_length > extent[1] - extent[0]:
+            if (
+                extent is not None
+                and extent[1] is not None
+                and write.offset + info.effective_length > extent[1] - extent[0]
+            ):
                 _fail(f"write exceeds raw partition bounds for {write.target!r}")
         elif write.boot_code:
             if write.offset != 0 or write.offset + info.effective_length > 446:
                 _fail("boot-code write must be at byte zero and remain within [0, 446)")
         else:
             protected_end = 17_408 if disk.table == "gpt" else 512
-            if write.offset < protected_end and write.offset + info.effective_length > 0:
+            if (
+                write.offset < protected_end
+                and write.offset + info.effective_length > 0
+            ):
                 _fail(f"disk write overlaps protected {disk.table} table bytes")
         if write.target == "disk":
             end_offset = write.offset + info.effective_length
             if disk_size is not None and end_offset > disk_size:
                 _fail(f"disk write exceeds disk {disk.name!r} size")
-            if disk_size is not None and disk.table == "gpt" and write.offset < disk_size and end_offset > disk_size - 17_408:
+            if (
+                disk_size is not None
+                and disk.table == "gpt"
+                and write.offset < disk_size
+                and end_offset > disk_size - 17_408
+            ):
                 _fail(f"disk write overlaps backup GPT table bytes on {disk.name!r}")
             for part_name, part_start, part_end in extents:
-                if write.offset < (part_end if part_end is not None else end_offset) and part_start < end_offset:
+                if (
+                    write.offset < (part_end if part_end is not None else end_offset)
+                    and part_start < end_offset
+                ):
                     _fail(f"disk write overlaps partition {part_name!r}")
         end_offset = write.offset + info.effective_length
         ranges = all_ranges.setdefault(write.target, [])
@@ -604,7 +711,9 @@ def validate(profile: Profile, config: Path, *, host: bool = False) -> None:
     roles: set[str] = set()
     disk_names: set[str] = set()
     for disk in disks:
-        _validate_disk(disk, profile, base, host=host, roles=roles, disk_names=disk_names)
+        _validate_disk(
+            disk, profile, base, host=host, roles=roles, disk_names=disk_names
+        )
     suffixes = [disk.suffix for disk in disks]
     if len(set(suffixes)) != len(suffixes):
         _fail("disk suffixes produce colliding output filenames")
@@ -632,7 +741,10 @@ def validate(profile: Profile, config: Path, *, host: bool = False) -> None:
         hook_names.add(hook.name)
         if not callable(hook.fn):
             _fail(f"hook {hook.name!r} fn must be callable")
-        if any(not isinstance(requirement, str) or not requirement for requirement in hook.requires):
+        if any(
+            not isinstance(requirement, str) or not requirement
+            for requirement in hook.requires
+        ):
             _fail(f"hook {hook.name!r} requirements must be non-empty text")
         if len(set(hook.requires)) != len(hook.requires):
             _fail(f"hook {hook.name!r} has duplicate requirements")
@@ -734,7 +846,9 @@ def describe(profile: Profile, config: Path, version: str) -> dict[str, object]:
     ]
     overlay = _config_root(config) / "alarmimg"
     if overlay.exists():
-        required_inputs.append({"kind": "overlay", "path": "alarmimg", "optional": True})
+        required_inputs.append(
+            {"kind": "overlay", "path": "alarmimg", "optional": True}
+        )
     unresolved_uuids: list[str] = []
     actions: list[dict[str, object]] = [
         {"stage": "prepare", "action": "prepare_rootfs", "target": "staged-tree"}
@@ -752,13 +866,27 @@ def describe(profile: Profile, config: Path, version: str) -> dict[str, object]:
         )
     for hook in profile.hooks:
         if hook.stage == "staged":
-            actions.append({"stage": "staged", "action": "hook", "name": hook.name, "requires": list(hook.requires)})
-    actions.append({"stage": "layout", "action": "measure_rootfs", "target": "staged-tree"})
+            actions.append(
+                {
+                    "stage": "staged",
+                    "action": "hook",
+                    "name": hook.name,
+                    "requires": list(hook.requires),
+                }
+            )
+    actions.append(
+        {"stage": "layout", "action": "measure_rootfs", "target": "staged-tree"}
+    )
 
     for disk in profile.disks:
         part_descriptions = [_part_description(part, profile) for part in disk.parts]
-        early_infos = [_write_info(_config_root(config), write, "early write") for write in disk.early_writes]
-        write_infos = [_write_info(_config_root(config), write, "write") for write in disk.writes]
+        early_infos = [
+            _write_info(_config_root(config), write, "early write")
+            for write in disk.early_writes
+        ]
+        write_infos = [
+            _write_info(_config_root(config), write, "write") for write in disk.writes
+        ]
         disk_descriptions.append(
             {
                 "name": disk.name,
@@ -766,7 +894,9 @@ def describe(profile: Profile, config: Path, version: str) -> dict[str, object]:
                 "filename": f"{rendered_name}{disk.suffix}.img",
                 "table": disk.table,
                 "size_kib": disk.size_kib,
-                "seed": disk.seed.as_posix() if isinstance(disk.seed, Path) else disk.seed,
+                "seed": disk.seed.as_posix()
+                if isinstance(disk.seed, Path)
+                else disk.seed,
                 "first_pass": disk.first_pass,
                 "partitions": part_descriptions,
                 "early_writes": [_write_description(info) for info in early_infos],
@@ -788,7 +918,9 @@ def describe(profile: Profile, config: Path, version: str) -> dict[str, object]:
                 {
                     "kind": "seed",
                     "disk": disk.name,
-                    "path": disk.seed.as_posix() if isinstance(disk.seed, Path) else disk.seed,
+                    "path": disk.seed.as_posix()
+                    if isinstance(disk.seed, Path)
+                    else disk.seed,
                     "host_check": True,
                 }
             )
@@ -800,9 +932,13 @@ def describe(profile: Profile, config: Path, version: str) -> dict[str, object]:
                 "size_kib": disk.size_kib,
                 "size_policy": {
                     "mode": "fixed" if disk.size_kib is not None else "measured-rootfs",
-                    "measured_rootfs_kib": "unresolved" if disk.size_kib is None else None,
+                    "measured_rootfs_kib": "unresolved"
+                    if disk.size_kib is None
+                    else None,
                     "slack_kib": profile.slack_kib,
-                    "ext4_overhead_kib": 1_100_000 if profile.fs == "ext4" and disk.size_kib is None else 0,
+                    "ext4_overhead_kib": 1_100_000
+                    if profile.fs == "ext4" and disk.size_kib is None
+                    else 0,
                 },
             }
         )
@@ -812,7 +948,9 @@ def describe(profile: Profile, config: Path, version: str) -> dict[str, object]:
                     "stage": "layout",
                     "action": "seed_disk",
                     "target": f"disk:{disk.name}",
-                    "source": disk.seed.as_posix() if isinstance(disk.seed, Path) else disk.seed,
+                    "source": disk.seed.as_posix()
+                    if isinstance(disk.seed, Path)
+                    else disk.seed,
                     "preserve_existing_partition": "p1",
                 }
             )
@@ -829,7 +967,14 @@ def describe(profile: Profile, config: Path, version: str) -> dict[str, object]:
             )
             for info in early_infos:
                 action = _write_description(info)
-                action.update({"stage": "layout", "action": "write", "disk": disk.name, "pass": "early"})
+                action.update(
+                    {
+                        "stage": "layout",
+                        "action": "write",
+                        "disk": disk.name,
+                        "pass": "early",
+                    }
+                )
                 actions.append(action)
             if disk.first_pass < len(disk.parts):
                 actions.append(
@@ -855,7 +1000,14 @@ def describe(profile: Profile, config: Path, version: str) -> dict[str, object]:
             )
         for info in write_infos:
             action = _write_description(info)
-            action.update({"stage": "layout", "action": "write", "disk": disk.name, "pass": "final"})
+            action.update(
+                {
+                    "stage": "layout",
+                    "action": "write",
+                    "disk": disk.name,
+                    "pass": "final",
+                }
+            )
             actions.append(action)
         for part in disk.parts:
             if part.name in ("boot", "root"):
@@ -866,7 +1018,15 @@ def describe(profile: Profile, config: Path, version: str) -> dict[str, object]:
                         "target": f"volume:{part.name}",
                         "disk": disk.name,
                         "partition": part.name,
-                        "filesystem": (profile.fs if part.name == "root" else profile.boot_fs if part.name == "boot" else part.hint) if part.hint else None,
+                        "filesystem": (
+                            profile.fs
+                            if part.name == "root"
+                            else profile.boot_fs
+                            if part.name == "boot"
+                            else part.hint
+                        )
+                        if part.hint
+                        else None,
                         "label": part.label or part.name,
                         "mountpoint": "" if part.name == "root" else profile.boot_mount,
                     }
@@ -909,7 +1069,14 @@ def describe(profile: Profile, config: Path, version: str) -> dict[str, object]:
     )
     for hook in profile.hooks:
         if hook.stage == "mounted":
-            actions.append({"stage": "mounted", "action": "hook", "name": hook.name, "requires": list(hook.requires)})
+            actions.append(
+                {
+                    "stage": "mounted",
+                    "action": "hook",
+                    "name": hook.name,
+                    "requires": list(hook.requires),
+                }
+            )
     actions.append(
         {
             "stage": "configure",
@@ -925,16 +1092,33 @@ def describe(profile: Profile, config: Path, version: str) -> dict[str, object]:
     )
     for hook in profile.hooks:
         if hook.stage == "configured":
-            actions.append({"stage": "configured", "action": "hook", "name": hook.name, "requires": list(hook.requires)})
+            actions.append(
+                {
+                    "stage": "configured",
+                    "action": "hook",
+                    "name": hook.name,
+                    "requires": list(hook.requires),
+                }
+            )
     actions.extend(
         (
-            {"stage": "release", "action": "release_resources", "target": "all-owned-volumes"},
-            {"stage": "publish", "action": "publish_images", "targets": [f"disk:{disk.name}" for disk in profile.disks]},
+            {
+                "stage": "release",
+                "action": "release_resources",
+                "target": "all-owned-volumes",
+            },
+            {
+                "stage": "publish",
+                "action": "publish_images",
+                "targets": [f"disk:{disk.name}" for disk in profile.disks],
+            },
         )
     )
     for source, destination in profile.replacements:
         _local_file(_config_root(config), source, "replacement source")
-        required_inputs.append({"kind": "replacement", "path": source, "target": destination})
+        required_inputs.append(
+            {"kind": "replacement", "path": source, "target": destination}
+        )
 
     metadata: dict[str, object] | None = None
     if profile.metadata is not None:

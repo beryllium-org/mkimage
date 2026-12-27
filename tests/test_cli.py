@@ -56,7 +56,9 @@ class CliTests(unittest.TestCase):
 
         self.assertEqual(status, 2)
 
-    def test_execution_uses_legacy_flags_and_runs_stages_in_contract_order(self) -> None:
+    def test_execution_uses_legacy_flags_and_runs_stages_in_contract_order(
+        self,
+    ) -> None:
         events: list[str] = []
         runtime_calls: list[tuple[tuple[object, ...], dict[str, object]]] = []
         ctx = SimpleNamespace(released=False)
@@ -91,7 +93,9 @@ class CliTests(unittest.TestCase):
 
         hooks = (
             SimpleNamespace(stage="staged", fn=lambda _: events.append("hook:staged")),
-            SimpleNamespace(stage="mounted", fn=lambda _: events.append("hook:mounted")),
+            SimpleNamespace(
+                stage="mounted", fn=lambda _: events.append("hook:mounted")
+            ),
             SimpleNamespace(
                 stage="configured", fn=lambda _: events.append("hook:configured")
             ),
@@ -352,18 +356,14 @@ class CliTests(unittest.TestCase):
 
                     self.assertEqual(status, 0)
                     load.assert_called_once_with(config)
-                    validate.assert_called_once_with(
-                        self.profile, config, host=True
-                    )
+                    validate.assert_called_once_with(self.profile, config, host=True)
                     args, kwargs = runtime_calls[0]
                     self.assertEqual(args[0], runtime_config)
                     self.assertEqual(
                         args[1:],
                         (Path("work"), Path("out"), self.profile, "2026-12-26"),
                     )
-                    self.assertEqual(
-                        kwargs, {"ci": False, "raw": False, "fast": False}
-                    )
+                    self.assertEqual(kwargs, {"ci": False, "raw": False, "fast": False})
 
     def test_runtime_interrupted_returns_signal_exit_status(self) -> None:
         for signum in (

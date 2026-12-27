@@ -26,7 +26,9 @@ class DiskFaultTests(unittest.TestCase):
             ctx = self.make_layout_context(run_dir)
             plan = {"filename": "system.img", "size": 4096, "name": "system"}
 
-            with patch.object(disk.os, "posix_fallocate", side_effect=OSError(errno.ENOSPC, "full")):
+            with patch.object(
+                disk.os, "posix_fallocate", side_effect=OSError(errno.ENOSPC, "full")
+            ):
                 with self.assertRaises(OSError):
                     disk._layout_one(ctx, plan)
 
@@ -54,7 +56,9 @@ class DiskFaultTests(unittest.TestCase):
                 "seed": {"fd": seed_fd, "size": 512, "path": seed_path},
             }
             try:
-                with patch.object(disk, "_copy_range", side_effect=OSError("short seed read")):
+                with patch.object(
+                    disk, "_copy_range", side_effect=OSError("short seed read")
+                ):
                     with self.assertRaisesRegex(OSError, "short seed read"):
                         disk._layout_one(ctx, plan)
             finally:
@@ -110,9 +114,13 @@ class DiskFaultTests(unittest.TestCase):
                 "writes": (),
             }
 
-            with patch.object(disk, "_apply_table", side_effect=OSError("parted failed")) as apply_table, \
-                 patch.object(disk, "_read_table") as read_table, \
-                 patch.object(disk, "_attach_volume") as attach:
+            with patch.object(
+                disk, "_apply_table", side_effect=OSError("parted failed")
+            ) as apply_table, patch.object(
+                disk, "_read_table"
+            ) as read_table, patch.object(
+                disk, "_attach_volume"
+            ) as attach:
                 with self.assertRaisesRegex(OSError, "parted failed"):
                     disk._layout_one(ctx, plan)
 
@@ -138,9 +146,9 @@ class DiskFaultTests(unittest.TestCase):
                 "writes": (),
             }
 
-            with patch.object(disk, "_apply_table"), \
-                 patch.object(disk, "_read_table", side_effect=ValueError("malformed sfdisk JSON")), \
-                 patch.object(disk, "_attach_volume") as attach:
+            with patch.object(disk, "_apply_table"), patch.object(
+                disk, "_read_table", side_effect=ValueError("malformed sfdisk JSON")
+            ), patch.object(disk, "_attach_volume") as attach:
                 with self.assertRaisesRegex(ValueError, "malformed sfdisk JSON"):
                     disk._layout_one(ctx, plan)
 
@@ -166,12 +174,15 @@ class DiskFaultTests(unittest.TestCase):
             }
             table = {"parts": [{"start": 1, "size": 2}], "sector_size": 512}
 
-            with patch.object(disk, "_apply_table"), \
-                 patch.object(disk, "_read_table", return_value=table), \
-                 patch.object(disk, "_verify_table"), \
-                 patch.object(disk, "_check_resolved"), \
-                 patch.object(disk, "_resolve_writes", return_value=[]), \
-                 patch.object(disk, "_attach_volume", side_effect=OSError("loop attach failed")) as attach:
+            with patch.object(disk, "_apply_table"), patch.object(
+                disk, "_read_table", return_value=table
+            ), patch.object(disk, "_verify_table"), patch.object(
+                disk, "_check_resolved"
+            ), patch.object(
+                disk, "_resolve_writes", return_value=[]
+            ), patch.object(
+                disk, "_attach_volume", side_effect=OSError("loop attach failed")
+            ) as attach:
                 with self.assertRaisesRegex(OSError, "loop attach failed"):
                     disk._layout_one(ctx, plan)
 
@@ -196,16 +207,21 @@ class DiskFaultTests(unittest.TestCase):
             st_rdev=0,
             st_size=4096,
         )
-        with patch.object(volume.os, "dup", return_value=20), \
-             patch.object(volume.os, "set_inheritable"), \
-             patch.object(volume.os, "fstat", return_value=backing), \
-             patch.object(volume.os, "open", side_effect=FileNotFoundError("no loop support")) as open_mock, \
-             patch.object(volume.os, "close") as close_mock, \
-             patch.object(volume.fcntl, "ioctl") as ioctl_mock:
+        with patch.object(volume.os, "dup", return_value=20), patch.object(
+            volume.os, "set_inheritable"
+        ), patch.object(volume.os, "fstat", return_value=backing), patch.object(
+            volume.os, "open", side_effect=FileNotFoundError("no loop support")
+        ) as open_mock, patch.object(
+            volume.os, "close"
+        ) as close_mock, patch.object(
+            volume.fcntl, "ioctl"
+        ) as ioctl_mock:
             with self.assertRaisesRegex(FileNotFoundError, "no loop support"):
                 volume.Volume.attach(10, 0, 512)
 
-        open_mock.assert_called_once_with(volume._LOOP_CONTROL, os.O_RDWR | os.O_CLOEXEC)
+        open_mock.assert_called_once_with(
+            volume._LOOP_CONTROL, os.O_RDWR | os.O_CLOEXEC
+        )
         close_mock.assert_called_once_with(20)
         ioctl_mock.assert_not_called()
 
@@ -267,7 +283,10 @@ class FilesystemFaultTests(unittest.TestCase):
             with self.assertRaisesRegex(OSError, "blkid failed"):
                 filesystems.mount(ctx)
 
-            self.assertEqual([call.args[0][0] for call in ctx.run.call_args_list], ["mkfs.ext4", "blkid"])
+            self.assertEqual(
+                [call.args[0][0] for call in ctx.run.call_args_list],
+                ["mkfs.ext4", "blkid"],
+            )
             ctx.mount.assert_not_called()
             self.assertEqual(ctx.uuids, {})
 
@@ -299,13 +318,18 @@ class FilesystemFaultTests(unittest.TestCase):
             with self.assertRaisesRegex(OSError, "subvolume create failed"):
                 filesystems.mount(ctx)
 
-            self.assertEqual(ctx.mount.call_args_list, [call("root", "", options="subvolid=5")])
+            self.assertEqual(
+                ctx.mount.call_args_list, [call("root", "", options="subvolid=5")]
+            )
             subvolume_commands = [
-                call.args[0] for call in ctx.run.call_args_list
+                call.args[0]
+                for call in ctx.run.call_args_list
                 if call.args[0][:3] == ["btrfs", "subvolume", "create"]
             ]
             self.assertEqual(len(subvolume_commands), 1)
-            self.assertEqual(subvolume_commands[0][0:3], ["btrfs", "subvolume", "create"])
+            self.assertEqual(
+                subvolume_commands[0][0:3], ["btrfs", "subvolume", "create"]
+            )
 
     def test_transfer_short_copy_failure_propagates_inside_temporary_root(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -334,7 +358,9 @@ class BootAndChrootFaultTests(unittest.TestCase):
     def make_context(self, root, kind, *, boot_mount="/boot/efi"):
         profile_boot = SimpleNamespace(
             kind=kind,
-            text="U_BOOT_PARAMETERS=\"rootwait\"\n" if kind == "update" else "label Beryllium\n",
+            text='U_BOOT_PARAMETERS="rootwait"\n'
+            if kind == "update"
+            else "label Beryllium\n",
             cmdline="rootwait",
             suffix="",
             dtb="",
@@ -350,8 +376,9 @@ class BootAndChrootFaultTests(unittest.TestCase):
         for kind in ("extlinux", "update", "grub"):
             with self.subTest(kind=kind), tempfile.TemporaryDirectory() as temporary:
                 ctx = self.make_context(temporary, kind)
-                with patch.object(boot.filesystems, "fstab"), \
-                     patch.object(Path, "write_text", side_effect=OSError("root is full")):
+                with patch.object(boot.filesystems, "fstab"), patch.object(
+                    Path, "write_text", side_effect=OSError("root is full")
+                ):
                     with self.assertRaisesRegex(OSError, "root is full"):
                         boot.configure(ctx)
                 ctx.chroot.assert_not_called()
@@ -363,13 +390,17 @@ class BootAndChrootFaultTests(unittest.TestCase):
         ):
             with self.subTest(kind=kind), tempfile.TemporaryDirectory() as temporary:
                 ctx = self.make_context(temporary, kind)
-                ctx.chroot.side_effect = subprocess.CalledProcessError(17, expected_first_command)
+                ctx.chroot.side_effect = subprocess.CalledProcessError(
+                    17, expected_first_command
+                )
                 with patch.object(boot.filesystems, "fstab"):
                     with self.assertRaises(subprocess.CalledProcessError):
                         boot.configure(ctx)
 
                 ctx.chroot.assert_called_once()
-                self.assertEqual(ctx.chroot.call_args.args[0][0], expected_first_command[0])
+                self.assertEqual(
+                    ctx.chroot.call_args.args[0][0], expected_first_command[0]
+                )
 
     def test_chroot_nonzero_exit_poisoning_is_propagated_without_running_a_shell(self):
         runtime = Runtime("config", "work", "out", object(), "fixture")
@@ -381,8 +412,9 @@ class BootAndChrootFaultTests(unittest.TestCase):
         child.poll.return_value = 23
         child.wait.return_value = 23
 
-        with patch("mkimg.runtime.subprocess.Popen", return_value=child) as popen, \
-             patch("mkimg.runtime.os.killpg") as killpg:
+        with patch(
+            "mkimg.runtime.subprocess.Popen", return_value=child
+        ) as popen, patch("mkimg.runtime.os.killpg") as killpg:
             with self.assertRaises(subprocess.CalledProcessError):
                 runtime.chroot(["u-boot-update"])
 
@@ -393,9 +425,13 @@ class BootAndChrootFaultTests(unittest.TestCase):
         self.assertFalse(popen.call_args.kwargs["shell"])
         self.assertTrue(popen.call_args.kwargs["start_new_session"])
         self.assertTrue(runtime.poisoned)
-        self.assertEqual([c.args for c in killpg.call_args_list], [
-            (child.pid, signal.SIGTERM), (child.pid, signal.SIGKILL),
-        ])
+        self.assertEqual(
+            [c.args for c in killpg.call_args_list],
+            [
+                (child.pid, signal.SIGTERM),
+                (child.pid, signal.SIGKILL),
+            ],
+        )
 
     def test_sigint_and_sigterm_while_chroot_child_runs_stop_its_process_group(self):
         for signum in (signal.SIGINT, signal.SIGTERM):
@@ -408,15 +444,20 @@ class BootAndChrootFaultTests(unittest.TestCase):
                 child.poll.return_value = None
                 child.wait.side_effect = [RuntimeInterrupted(signum), 0, 0]
 
-                with patch("mkimg.runtime.subprocess.Popen", return_value=child), \
-                     patch("mkimg.runtime.os.killpg") as killpg:
+                with patch("mkimg.runtime.subprocess.Popen", return_value=child), patch(
+                    "mkimg.runtime.os.killpg"
+                ) as killpg:
                     with self.assertRaises(RuntimeInterrupted) as caught:
                         runtime.chroot(["grub-install"])
 
                 self.assertEqual(caught.exception.signum, signum)
-                self.assertEqual([c.args for c in killpg.call_args_list], [
-                    (child.pid, signal.SIGTERM), (child.pid, signal.SIGKILL),
-                ])
+                self.assertEqual(
+                    [c.args for c in killpg.call_args_list],
+                    [
+                        (child.pid, signal.SIGTERM),
+                        (child.pid, signal.SIGKILL),
+                    ],
+                )
                 self.assertTrue(runtime.poisoned)
 
 
@@ -444,14 +485,18 @@ class OutputFaultTests(unittest.TestCase):
             raw=True,
             fast=False,
             released=True,
-            profile=SimpleNamespace(name="fault-{version}", edition="Test", disks=disks, metadata=None),
+            profile=SimpleNamespace(
+                name="fault-{version}", edition="Test", disks=disks, metadata=None
+            ),
             images=images,
         )
 
     def test_copy_failure_removes_private_stage_and_publishes_nothing(self):
         with tempfile.TemporaryDirectory() as temporary:
             ctx = self.make_context(temporary, names=("system",))
-            with patch("mkimg.output.shutil.copyfileobj", side_effect=OSError("copy failed")):
+            with patch(
+                "mkimg.output.shutil.copyfileobj", side_effect=OSError("copy failed")
+            ):
                 with self.assertRaisesRegex(OSError, "copy failed"):
                     output.publish(ctx)
 
@@ -492,11 +537,15 @@ class RuntimeTeardownFaultTests(unittest.TestCase):
             runtime.volumes = {"root": SimpleNamespace(fd=50, verify=Mock())}
             runtime._entered = True
 
-            with patch.object(runtime, "device", return_value="/proc/self/fd/50"), \
-                 patch.object(runtime, "_assert_mount_layout"), \
-                 patch.object(runtime, "_read_mountinfo", return_value=()), \
-                 patch.object(runtime, "_run_process", side_effect=OSError("mount command failed")) as run_process, \
-                 patch.object(runtime, "_capture_mount_result") as capture:
+            with patch.object(
+                runtime, "device", return_value="/proc/self/fd/50"
+            ), patch.object(runtime, "_assert_mount_layout"), patch.object(
+                runtime, "_read_mountinfo", return_value=()
+            ), patch.object(
+                runtime, "_run_process", side_effect=OSError("mount command failed")
+            ) as run_process, patch.object(
+                runtime, "_capture_mount_result"
+            ) as capture:
                 with self.assertRaisesRegex(OSError, "mount command failed"):
                     runtime.mount("root", "")
 
@@ -518,11 +567,16 @@ class RuntimeTeardownFaultTests(unittest.TestCase):
 
         runtime = Runtime("config", "work", "out", object(), "fixture")
         runtime._entered = True
-        runtime._mount_records = [SimpleNamespace(name="root-mount"), SimpleNamespace(name="boot-mount")]
+        runtime._mount_records = [
+            SimpleNamespace(name="root-mount"),
+            SimpleNamespace(name="boot-mount"),
+        ]
         runtime.volumes = {"root": TrackedVolume("root"), "boot": TrackedVolume("boot")}
         runtime._assert_mount_layout = Mock()
         runtime._unmount_record = Mock(
-            side_effect=lambda record, *, allow_poisoned: events.append(("unmount", record.name))
+            side_effect=lambda record, *, allow_poisoned: events.append(
+                ("unmount", record.name)
+            )
         )
 
         runtime.release()
@@ -539,7 +593,10 @@ class RuntimeTeardownFaultTests(unittest.TestCase):
         )
         self.assertTrue(runtime.released)
         runtime._unmount_record.assert_has_calls(
-            [call(runtime._mount_records[1], allow_poisoned=False), call(runtime._mount_records[0], allow_poisoned=False)]
+            [
+                call(runtime._mount_records[1], allow_poisoned=False),
+                call(runtime._mount_records[0], allow_poisoned=False),
+            ]
         )
 
     def test_unmount_failure_poisons_release_and_keeps_volumes_open(self):
@@ -563,7 +620,9 @@ class RuntimeTeardownFaultTests(unittest.TestCase):
         backing_stat = SimpleNamespace(st_dev=1, st_ino=2, st_rdev=0)
         attached = volume.Volume(31, 20, backing_stat, 0, 512, 3, os.makedev(7, 3))
 
-        with patch.object(volume.os, "close", side_effect=[OSError("loop close failed"), None]) as close_mock:
+        with patch.object(
+            volume.os, "close", side_effect=[OSError("loop close failed"), None]
+        ) as close_mock:
             with self.assertRaisesRegex(OSError, "loop close failed"):
                 attached.close()
 

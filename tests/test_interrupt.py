@@ -15,7 +15,7 @@ _WORKER_EXIT = 23
 
 
 _CHILD_WORKER = textwrap.dedent(
-    r'''
+    r"""
     import json
     import os
     import signal
@@ -67,12 +67,12 @@ _CHILD_WORKER = textwrap.dedent(
             print("RESULT " + json.dumps(result), flush=True)
             sys.exit(23)
         raise SystemExit("child command returned without an interruption")
-    '''
+    """
 )
 
 
 _MOUNT_WORKER = textwrap.dedent(
-    r'''
+    r"""
     import json
     import os
     import signal
@@ -201,7 +201,7 @@ _MOUNT_WORKER = textwrap.dedent(
             print("RESULT " + json.dumps(result), flush=True)
             sys.exit(23)
         raise SystemExit("mock mount returned without an interruption")
-    '''
+    """
 )
 
 
@@ -257,7 +257,9 @@ class InterruptTests(unittest.TestCase):
     def test_sigint_and_sigterm_stop_a_running_child_process(self):
         for signum in (signal.SIGINT, signal.SIGTERM):
             with self.subTest(signal=signal.Signals(signum).name):
-                result, returncode, _child_pid = self._interrupt_worker(_CHILD_WORKER, signum)
+                result, returncode, _child_pid = self._interrupt_worker(
+                    _CHILD_WORKER, signum
+                )
                 self.assertEqual(returncode, _WORKER_EXIT)
                 self.assertEqual(result["signum"], signum)
                 self.assertFalse(result["child_alive"])
@@ -266,7 +268,9 @@ class InterruptTests(unittest.TestCase):
                 self.assertTrue(result["run_dir_retained"])
                 self.assertEqual(result["published_entries"], [])
 
-    def test_sigint_and_sigterm_during_mount_registration_teardown_only_owned_resources(self):
+    def test_sigint_and_sigterm_during_mount_registration_teardown_only_owned_resources(
+        self,
+    ):
         expected_events = [
             "mount-start:42",
             "unmount:42",
@@ -276,7 +280,9 @@ class InterruptTests(unittest.TestCase):
         ]
         for signum in (signal.SIGINT, signal.SIGTERM):
             with self.subTest(signal=signal.Signals(signum).name):
-                result, returncode, _child_pid = self._interrupt_worker(_MOUNT_WORKER, signum)
+                result, returncode, _child_pid = self._interrupt_worker(
+                    _MOUNT_WORKER, signum
+                )
                 self.assertEqual(returncode, _WORKER_EXIT)
                 self.assertEqual(result["signum"], signum)
                 self.assertFalse(result["child_alive"])

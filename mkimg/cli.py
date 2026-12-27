@@ -31,16 +31,26 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("-w", "--work_dir", "--work-dir", dest="work", type=Path)
     parser.add_argument("-o", "--out_dir", "--out-dir", dest="out", type=Path)
     parser.add_argument(
-        "-ff", "--fast-forward", dest="fast_forward", action="store_true",
+        "-ff",
+        "--fast-forward",
+        dest="fast_forward",
+        action="store_true",
         help="Use fast xz compression.",
     )
     parser.add_argument(
-        "-x", "--no-compress", dest="no_compress", action="store_true",
+        "-x",
+        "--no-compress",
+        dest="no_compress",
+        action="store_true",
         help="Publish an uncompressed image.",
     )
     parser.add_argument("--ci", action="store_true", help="Use CI build settings.")
-    parser.add_argument('--progress', choices=('auto', 'plain'), default='auto',
-                        help='Live terminal stages or plain command logs.')
+    parser.add_argument(
+        "--progress",
+        choices=("auto", "plain"),
+        default="auto",
+        help="Live terminal stages or plain command logs.",
+    )
     parser.add_argument("--plan", action="store_true", help="Describe the build plan.")
     parser.add_argument(
         "--check", action="store_true", help="Validate the profile and inputs."
@@ -80,9 +90,9 @@ def _runtime_config_root(config: Path) -> Path:
     return config
 
 
-def _execution_api() -> tuple[
-    type[object], ModuleType, ModuleType, ModuleType, ModuleType, ModuleType
-]:
+def _execution_api() -> (
+    tuple[type[object], ModuleType, ModuleType, ModuleType, ModuleType, ModuleType]
+):
     from .runtime import Runtime
     from . import boot, disk, filesystems, output, rootfs
 
@@ -102,11 +112,16 @@ def _execute(args: argparse.Namespace, profile: Profile, version: str) -> None:
         for signum in (signal.SIGINT, signal.SIGTERM):
             previous_handlers[signum] = signal.signal(signum, _on_signal)
 
-        mode = 'plain' if args.ci else args.progress
-        stages = tuple(stage for stage in plan.stages(profile)
-                       if stage not in ('staged', 'mounted', 'configured')
-                       or any(hook.stage == stage for hook in profile.hooks))
-        with Progress(_runtime_config_root(args.config).name, mode, len(stages) + 1) as ui, runtime_cls(
+        mode = "plain" if args.ci else args.progress
+        stages = tuple(
+            stage
+            for stage in plan.stages(profile)
+            if stage not in ("staged", "mounted", "configured")
+            or any(hook.stage == stage for hook in profile.hooks)
+        )
+        with Progress(
+            _runtime_config_root(args.config).name, mode, len(stages) + 1
+        ) as ui, runtime_cls(
             _runtime_config_root(args.config),
             args.work,
             args.out,
@@ -144,7 +159,7 @@ def _execute(args: argparse.Namespace, profile: Profile, version: str) -> None:
                     output.publish(ctx)
                 else:
                     raise ValueError(f"unknown build stage: {stage}")
-            ui.step('cleanup')
+            ui.step("cleanup")
     finally:
         for signum, previous in previous_handlers.items():
             signal.signal(signum, previous)

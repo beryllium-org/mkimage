@@ -8,7 +8,9 @@ from mkimg import boot
 
 
 class BootTests(unittest.TestCase):
-    def make_context(self, root, kind, *, text="", cmdline="", suffix="", dtb="", boot_mount="/boot"):
+    def make_context(
+        self, root, kind, *, text="", cmdline="", suffix="", dtb="", boot_mount="/boot"
+    ):
         profile_boot = SimpleNamespace(
             kind=kind,
             text=text,
@@ -56,7 +58,9 @@ class BootTests(unittest.TestCase):
 
     def test_update_writes_defaults_then_runs_after_fstab(self):
         with tempfile.TemporaryDirectory() as temp_dir:
-            text = "U_BOOT_IS_SETUP='true'\nU_BOOT_PARAMETERS=\"console=ttyS0 rootwait\"\n"
+            text = (
+                "U_BOOT_IS_SETUP='true'\nU_BOOT_PARAMETERS=\"console=ttyS0 rootwait\"\n"
+            )
             ctx = self.make_context(temp_dir, "update", text=text)
             events = []
             ctx.chroot.side_effect = lambda argv: events.append(("chroot", argv))
@@ -72,7 +76,9 @@ class BootTests(unittest.TestCase):
 
     def test_update_before_extlinux_preserves_profile_order(self):
         with tempfile.TemporaryDirectory() as temp_dir:
-            ctx = self.make_context(temp_dir, "update", text="U_BOOT_PARAMETERS=\"rootwait\"\n")
+            ctx = self.make_context(
+                temp_dir, "update", text='U_BOOT_PARAMETERS="rootwait"\n'
+            )
             extlinux = SimpleNamespace(
                 kind="extlinux",
                 text="label Beryllium ARM\n",
@@ -105,7 +111,9 @@ class BootTests(unittest.TestCase):
 
     def test_combined_extlinux_and_update_preserves_both_stages(self):
         with tempfile.TemporaryDirectory() as temp_dir:
-            ctx = self.make_context(temp_dir, "update", text="U_BOOT_PARAMETERS=\"rootwait\"\n")
+            ctx = self.make_context(
+                temp_dir, "update", text='U_BOOT_PARAMETERS="rootwait"\n'
+            )
             ctx.profile.boot = (
                 SimpleNamespace(
                     kind="extlinux",
@@ -133,7 +141,7 @@ class BootTests(unittest.TestCase):
 
             self.assertEqual(
                 Path(temp_dir, "etc/default/u-boot").read_text(),
-                "U_BOOT_PARAMETERS=\"rootwait\"\n",
+                'U_BOOT_PARAMETERS="rootwait"\n',
             )
             self.assertEqual(events, ["fstab", ["u-boot-update"]])
 
@@ -173,7 +181,10 @@ class BootTests(unittest.TestCase):
                 boot.configure(ctx)
 
             configured = (defaults / "grub").read_text()
-            self.assertIn('GRUB_CMDLINE_LINUX_DEFAULT="console=tty1 rootflags=subvol=@"', configured)
+            self.assertIn(
+                'GRUB_CMDLINE_LINUX_DEFAULT="console=tty1 rootflags=subvol=@"',
+                configured,
+            )
             self.assertIn('GRUB_DTB="dtbs/board.dtb"', configured)
             self.assertEqual(events[0], "fstab")
             self.assertEqual(

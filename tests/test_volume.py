@@ -17,17 +17,36 @@ _CONFIG_FORMAT = "=II" + _INFO_FIELDS + "8Q"
 def _huge_dev(device):
     # Linux include/linux/kdev_t.h: huge_encode_dev uses new_encode_dev.
     major, minor = os.major(device), os.minor(device)
-    return (minor & 0xff) | (major << 8) | ((minor & ~0xff) << 12)
+    return (minor & 0xFF) | (major << 8) | ((minor & ~0xFF) << 12)
 
 
-def _fake_status(*, number=3, backing_dev=None, inode=101, offset=4096,
-                 length=8192, flags=volume.LO_FLAGS_AUTOCLEAR):
+def _fake_status(
+    *,
+    number=3,
+    backing_dev=None,
+    inode=101,
+    offset=4096,
+    length=8192,
+    flags=volume.LO_FLAGS_AUTOCLEAR
+):
     if backing_dev is None:
         backing_dev = os.makedev(8, 1)
     return struct.pack(
         _INFO_FORMAT,
-        _huge_dev(backing_dev), inode, 0, offset, length,
-        number, 0, 0, flags, b"", b"", b"", 0, 0,
+        _huge_dev(backing_dev),
+        inode,
+        0,
+        offset,
+        length,
+        number,
+        0,
+        0,
+        flags,
+        b"",
+        b"",
+        b"",
+        0,
+        0,
     )
 
 
@@ -56,10 +75,12 @@ class VolumeTests(unittest.TestCase):
             (0, 1, 0x00000001),
             (8, 1, 0x00000801),
             (8, 256, 0x00100800),
-            (0xfff, 0xfffff, 0xffffffff),
+            (0xFFF, 0xFFFFF, 0xFFFFFFFF),
         ):
             with self.subTest(major=major, minor=minor):
-                self.assertEqual(volume._huge_encode_dev(os.makedev(major, minor)), encoded)
+                self.assertEqual(
+                    volume._huge_encode_dev(os.makedev(major, minor)), encoded
+                )
                 self.assertEqual(_huge_dev(os.makedev(major, minor)), encoded)
 
     def test_attach_configures_atomic_autoclear_partition_range(self):
@@ -78,18 +99,24 @@ class VolumeTests(unittest.TestCase):
                 return 0
             return 0
 
-        with patch.object(volume.os, "dup", return_value=20), \
-             patch.object(volume.os, "set_inheritable"), \
-             patch.object(volume.os, "fstat", side_effect={20: backing, 31: loop}.get), \
-             patch.object(volume.os, "open", side_effect=[30, 31]) as open_mock, \
-             patch.object(volume.os, "close") as close_mock, \
-             patch.object(volume.fcntl, "ioctl", side_effect=ioctl):
+        with patch.object(volume.os, "dup", return_value=20), patch.object(
+            volume.os, "set_inheritable"
+        ), patch.object(
+            volume.os, "fstat", side_effect={20: backing, 31: loop}.get
+        ), patch.object(
+            volume.os, "open", side_effect=[30, 31]
+        ) as open_mock, patch.object(
+            volume.os, "close"
+        ) as close_mock, patch.object(
+            volume.fcntl, "ioctl", side_effect=ioctl
+        ):
             attached = volume.Volume.attach(10, 4096, 8192)
 
             self.assertEqual(volume.LOOP_CTL_GET_FREE, 0x4C82)
             self.assertEqual(volume.LOOP_CONFIGURE, 0x4C0A)
-            config_calls = [call for call in ioctl_calls
-                            if call[1] == volume.LOOP_CONFIGURE]
+            config_calls = [
+                call for call in ioctl_calls if call[1] == volume.LOOP_CONFIGURE
+            ]
             self.assertEqual(len(config_calls), 1)
             self.assertEqual(config_calls[0][0], 31)
             config = struct.unpack(_CONFIG_FORMAT, config_calls[0][2])
@@ -102,9 +129,13 @@ class VolumeTests(unittest.TestCase):
             close_mock.assert_called_once_with(30)
 
             attached.close()
-            self.assertEqual(close_mock.call_args_list[-2:], [
-                unittest.mock.call(31), unittest.mock.call(20),
-            ])
+            self.assertEqual(
+                close_mock.call_args_list[-2:],
+                [
+                    unittest.mock.call(31),
+                    unittest.mock.call(20),
+                ],
+            )
             closed_call_count = close_mock.call_count
             attached.close()
             self.assertEqual(close_mock.call_count, closed_call_count)
@@ -133,12 +164,17 @@ class VolumeTests(unittest.TestCase):
                 return 0
             return 0
 
-        with patch.object(volume.os, "dup", return_value=20), \
-             patch.object(volume.os, "set_inheritable"), \
-             patch.object(volume.os, "fstat", side_effect={20: backing, 32: loop}.get), \
-             patch.object(volume.os, "open", side_effect=[30, 31, 32]), \
-             patch.object(volume.os, "close") as close_mock, \
-             patch.object(volume.fcntl, "ioctl", side_effect=ioctl):
+        with patch.object(volume.os, "dup", return_value=20), patch.object(
+            volume.os, "set_inheritable"
+        ), patch.object(
+            volume.os, "fstat", side_effect={20: backing, 32: loop}.get
+        ), patch.object(
+            volume.os, "open", side_effect=[30, 31, 32]
+        ), patch.object(
+            volume.os, "close"
+        ) as close_mock, patch.object(
+            volume.fcntl, "ioctl", side_effect=ioctl
+        ):
             attached = volume.Volume.attach(10, 4096, 8192)
             self.assertEqual(configured, [31, 32])
             close_mock.assert_any_call(31)
@@ -146,8 +182,9 @@ class VolumeTests(unittest.TestCase):
             attached.close()
 
     def test_invalid_range_fails_before_opening_loop_control(self):
-        with patch.object(volume.os, "dup") as dup_mock, \
-             patch.object(volume.os, "open") as open_mock:
+        with patch.object(volume.os, "dup") as dup_mock, patch.object(
+            volume.os, "open"
+        ) as open_mock:
             with self.assertRaises(ValueError):
                 volume.Volume.attach(10, 4097, 8192)
         dup_mock.assert_not_called()
@@ -167,12 +204,17 @@ class VolumeTests(unittest.TestCase):
                 return 0
             return 0
 
-        with patch.object(volume.os, "dup", return_value=20), \
-             patch.object(volume.os, "set_inheritable"), \
-             patch.object(volume.os, "fstat", side_effect={20: backing, 31: loop}.get), \
-             patch.object(volume.os, "open", side_effect=[30, 31]), \
-             patch.object(volume.os, "close") as close_mock, \
-             patch.object(volume.fcntl, "ioctl", side_effect=ioctl):
+        with patch.object(volume.os, "dup", return_value=20), patch.object(
+            volume.os, "set_inheritable"
+        ), patch.object(
+            volume.os, "fstat", side_effect={20: backing, 31: loop}.get
+        ), patch.object(
+            volume.os, "open", side_effect=[30, 31]
+        ), patch.object(
+            volume.os, "close"
+        ) as close_mock, patch.object(
+            volume.fcntl, "ioctl", side_effect=ioctl
+        ):
             with self.assertRaises(RuntimeError):
                 volume.Volume.attach(10, 4096, 8192)
 
@@ -190,19 +232,25 @@ class VolumeTests(unittest.TestCase):
                 return 0
             return 0
 
-        with patch.object(volume.os, "dup", return_value=20), \
-             patch.object(volume.os, "set_inheritable"), \
-             patch.object(volume.os, "fstat", side_effect={20: backing, 31: loop}.get), \
-             patch.object(volume.os, "open", side_effect=[30, 31]), \
-             patch.object(volume.os, "close") as close_mock, \
-             patch.object(volume.fcntl, "ioctl", side_effect=ioctl) as ioctl_mock:
+        with patch.object(volume.os, "dup", return_value=20), patch.object(
+            volume.os, "set_inheritable"
+        ), patch.object(
+            volume.os, "fstat", side_effect={20: backing, 31: loop}.get
+        ), patch.object(
+            volume.os, "open", side_effect=[30, 31]
+        ), patch.object(
+            volume.os, "close"
+        ) as close_mock, patch.object(
+            volume.fcntl, "ioctl", side_effect=ioctl
+        ) as ioctl_mock:
             with self.assertRaises(RuntimeError):
                 volume.Volume.attach(10, 4096, 8192)
 
         self.assertIn(unittest.mock.call(31), close_mock.call_args_list)
         self.assertIn(unittest.mock.call(20), close_mock.call_args_list)
-        self.assertFalse(any(call.args[1] == volume.LOOP_CLR_FD
-                             for call in ioctl_mock.mock_calls))
+        self.assertFalse(
+            any(call.args[1] == volume.LOOP_CLR_FD for call in ioctl_mock.mock_calls)
+        )
 
 
 if __name__ == "__main__":

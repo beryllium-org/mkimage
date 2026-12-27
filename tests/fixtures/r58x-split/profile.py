@@ -14,9 +14,7 @@ profile = Profile(
             name="boot",
             suffix="_BOOT",
             size_kib=150000,
-            parts=(
-                Part("boot", "16M", "150M", hint="fat32", flags=("boot", "esp")),
-            ),
+            parts=(Part("boot", "16M", "150M", hint="fat32", flags=("boot", "esp")),),
             writes=(
                 Write("idbloader.img", offset=64 * 512),
                 Write("u-boot.itb", offset=16384 * 512),

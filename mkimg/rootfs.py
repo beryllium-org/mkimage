@@ -176,7 +176,9 @@ def _ensure_directory(root, parts):
             current.mkdir(mode=0o755)
             info = current.lstat()
         if not stat.S_ISDIR(info.st_mode):
-            raise ValueError("destination component is not a real directory: {}".format(current))
+            raise ValueError(
+                "destination component is not a real directory: {}".format(current)
+            )
     return current
 
 
@@ -224,7 +226,9 @@ def _set_metadata(path, info, uid, gid, mode):
     owner_changed = info.st_uid != uid or info.st_gid != gid
     if owner_changed:
         os.chown(path, uid, gid, follow_symlinks=False)
-    if not stat.S_ISLNK(info.st_mode) and (owner_changed or stat.S_IMODE(info.st_mode) != mode):
+    if not stat.S_ISLNK(info.st_mode) and (
+        owner_changed or stat.S_IMODE(info.st_mode) != mode
+    ):
         os.chmod(path, mode, follow_symlinks=False)
 
 
@@ -288,7 +292,9 @@ def _write_text(root, relative, text, mode=0o644):
     except FileNotFoundError:
         info = None
     if info is not None and not stat.S_ISREG(info.st_mode):
-        raise ValueError("refusing to write through non-regular destination: {}".format(destination))
+        raise ValueError(
+            "refusing to write through non-regular destination: {}".format(destination)
+        )
     flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0)
     descriptor = os.open(destination, flags, mode)
     try:
@@ -307,7 +313,9 @@ def _copy_xattrs(source, destination, *, descriptors=False):
     for name in destination_names - source_names:
         os.removexattr(destination, name, **options)
     # Apply capabilities last, after ACLs that can alter permissions.
-    for name in sorted(source_names, key=lambda item: (item == "security.capability", item)):
+    for name in sorted(
+        source_names, key=lambda item: (item == "security.capability", item)
+    ):
         os.setxattr(destination, name, os.getxattr(source, name, **options), **options)
 
 
@@ -346,7 +354,9 @@ def _copy_entry(source, destination_root, relative, *, owner=None):
     parts = _parts(relative)
     parent = _ensure_directory(destination_root, parts[:-1])
     destination = parent / parts[-1]
-    if pathlib.Path(os.path.abspath(source)) == pathlib.Path(os.path.abspath(destination)):
+    if pathlib.Path(os.path.abspath(source)) == pathlib.Path(
+        os.path.abspath(destination)
+    ):
         raise ValueError("source and destination are the same path")
     try:
         destination_info = destination.lstat()
@@ -355,13 +365,20 @@ def _copy_entry(source, destination_root, relative, *, owner=None):
 
     if stat.S_ISDIR(source_info.st_mode):
         if destination_info is not None and not stat.S_ISDIR(destination_info.st_mode):
-            raise ValueError("refusing to traverse non-directory destination: {}".format(destination))
+            raise ValueError(
+                "refusing to traverse non-directory destination: {}".format(destination)
+            )
         if destination_info is None:
             destination.mkdir(mode=0o700)
         with os.scandir(source) as entries:
-            children = sorted((pathlib.Path(entry.path) for entry in entries), key=lambda path: path.name)
+            children = sorted(
+                (pathlib.Path(entry.path) for entry in entries),
+                key=lambda path: path.name,
+            )
         for child in children:
-            _copy_entry(child, destination_root, "/".join(parts + (child.name,)), owner=owner)
+            _copy_entry(
+                child, destination_root, "/".join(parts + (child.name,)), owner=owner
+            )
         # A skeleton merge must not reset an existing private directory's metadata.
         if owner is not None and destination_info is not None:
             return
@@ -379,7 +396,9 @@ def _copy_entry(source, destination_root, relative, *, owner=None):
     if stat.S_ISLNK(source_info.st_mode):
         if destination_info is not None:
             if stat.S_ISDIR(destination_info.st_mode):
-                raise ValueError("refusing to replace destination directory: {}".format(destination))
+                raise ValueError(
+                    "refusing to replace destination directory: {}".format(destination)
+                )
             destination.unlink()
         os.symlink(os.readlink(source), destination)
         copied_info = destination.lstat()
@@ -396,8 +415,14 @@ def _copy_entry(source, destination_root, relative, *, owner=None):
     if not stat.S_ISREG(source_info.st_mode):
         raise ValueError("unsupported source file type: {}".format(source))
     if destination_info is not None and not stat.S_ISREG(destination_info.st_mode):
-        raise ValueError("refusing to write through non-regular destination: {}".format(destination))
-    if owner is not None and destination_info is not None and destination_info.st_nlink > 1:
+        raise ValueError(
+            "refusing to write through non-regular destination: {}".format(destination)
+        )
+    if (
+        owner is not None
+        and destination_info is not None
+        and destination_info.st_nlink > 1
+    ):
         destination.unlink()
     _copy_file(source, destination, source_info, owner=owner)
 
@@ -415,7 +440,9 @@ def copy_tree(source, destination, *, owner=None):
     ):
         raise ValueError("source and destination trees must not overlap")
     with os.scandir(source) as entries:
-        children = sorted((pathlib.Path(entry.path) for entry in entries), key=lambda path: path.name)
+        children = sorted(
+            (pathlib.Path(entry.path) for entry in entries), key=lambda path: path.name
+        )
     for child in children:
         _copy_entry(child, destination, child.name, owner=owner)
 
@@ -452,7 +479,9 @@ def _resolve_link(root, link_parts, target):
             pending = [item for item in next_target.split("/") if item] + pending
         else:
             if pending and not stat.S_ISDIR(info.st_mode):
-                raise ValueError("non-directory symlink target component: {}".format(candidate))
+                raise ValueError(
+                    "non-directory symlink target component: {}".format(candidate)
+                )
             resolved.append(part)
     return root.joinpath(*resolved)
 
@@ -463,7 +492,10 @@ def validate_symlinks(root):
 
     def visit(directory, relative):
         with os.scandir(directory) as entries:
-            children = sorted((pathlib.Path(entry.path) for entry in entries), key=lambda path: path.name)
+            children = sorted(
+                (pathlib.Path(entry.path) for entry in entries),
+                key=lambda path: path.name,
+            )
         for child in children:
             info = child.lstat()
             child_relative = relative + (child.name,)
@@ -520,7 +552,7 @@ def _copy_skel_to_users(root):
         ):
             users.append((username, uid, gid))
     for username, uid, gid in users:
-        existing = _root_path(root, 'home/' + username, missing_ok=True)
+        existing = _root_path(root, "home/" + username, missing_ok=True)
         home = _ensure_directory(root, ("home", username))
         if existing is None:
             _set_metadata(home, home.lstat(), uid, gid, 0o750)
@@ -535,12 +567,12 @@ def _apply_replacements(ctx):
 
 def _protect_accounts(stage):
     # Git cannot represent private modes on overlay files.
-    for name in ('shadow', 'gshadow', 'shadow-', 'gshadow-'):
-        path = _root_path(stage, 'etc/' + name, missing_ok=True)
+    for name in ("shadow", "gshadow", "shadow-", "gshadow-"):
+        path = _root_path(stage, "etc/" + name, missing_ok=True)
         if path is not None:
             info = path.lstat()
             if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-                raise ValueError(f'unsafe account file: {path}')
+                raise ValueError(f"unsafe account file: {path}")
             _set_metadata(path, info, 0, 0, stat.S_IMODE(info.st_mode) & 0o600)
 
 
@@ -579,11 +611,15 @@ def prepare(ctx):
 
     ctx._assert_no_mounts_below(stage)
     _clear_machine_ids(stage)
-    if isinstance(profile.permissions, str) and _root_path(
-        stage, 'usr/bin/zswap-arm-ctrl', missing_ok=True, allow_final_symlink=True
-    ) is None:
+    if (
+        isinstance(profile.permissions, str)
+        and _root_path(
+            stage, "usr/bin/zswap-arm-ctrl", missing_ok=True, allow_final_symlink=True
+        )
+        is None
+    ):
         permissions = permissions.copy()
-        permissions.pop('/usr/bin/zswap-arm-ctrl', None)
+        permissions.pop("/usr/bin/zswap-arm-ctrl", None)
     fix_permissions(stage, permissions, strict=True)
     _copy_skel_to_users(stage)
     _write_text(stage, "version", "Beryllium OS {}\n".format(ctx.version))

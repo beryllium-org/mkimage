@@ -12,11 +12,12 @@ class RootfsTests(unittest.TestCase):
     def test_overlay_account_modes(self):
         from mkimg.rootfs import _protect_accounts
         from unittest.mock import patch
-        with tempfile.TemporaryDirectory() as temporary, patch('os.chown'):
+
+        with tempfile.TemporaryDirectory() as temporary, patch("os.chown"):
             stage = Path(temporary)
-            (stage / 'etc').mkdir()
-            shadow = stage / 'etc/shadow'
-            shadow.write_text('fixture')
+            (stage / "etc").mkdir()
+            shadow = stage / "etc/shadow"
+            shadow.write_text("fixture")
             shadow.chmod(0o644)
             _protect_accounts(stage)
             self.assertEqual(shadow.stat().st_mode & 0o777, 0o600)
@@ -64,7 +65,9 @@ class RootfsTests(unittest.TestCase):
                     stage, {"/etc/": (os.getuid(), os.getgid(), "755")}
                 )
             self.assertEqual(shadow.stat().st_mode & 0o777, 0o600)
-            self.assertFalse(any(call.args[0] == shadow for call in chown.call_args_list))
+            self.assertFalse(
+                any(call.args[0] == shadow for call in chown.call_args_list)
+            )
 
     def test_overlay_recursive_ownership_does_not_change_child_modes(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -75,7 +78,8 @@ class RootfsTests(unittest.TestCase):
             child.chmod(0o600)
             with mock.patch.object(rootfs.os, "chown") as chown:
                 rootfs.fix_permissions(
-                    stage, {"/home/beryl/": (12345, 12345, "750")},
+                    stage,
+                    {"/home/beryl/": (12345, 12345, "750")},
                     overlay_ownership=True,
                 )
             self.assertTrue(any(call.args[0] == child for call in chown.call_args_list))
@@ -180,8 +184,12 @@ class RootfsTests(unittest.TestCase):
             except OSError as exc:
                 self.skipTest("user xattrs unavailable: {}".format(exc))
             rootfs.transfer(SimpleNamespace(stage=stage, root=destination))
-            self.assertEqual(os.getxattr(destination / "usr/tool", "user.example"), b"file-value")
-            self.assertEqual(os.getxattr(destination / "usr", "user.example"), b"dir-value")
+            self.assertEqual(
+                os.getxattr(destination / "usr/tool", "user.example"), b"file-value"
+            )
+            self.assertEqual(
+                os.getxattr(destination / "usr", "user.example"), b"dir-value"
+            )
             self.assertNotIn("user.stale", os.listxattr(destination / "usr"))
 
     def test_file_capability_is_restored_after_chmod(self):
@@ -216,11 +224,17 @@ class RootfsTests(unittest.TestCase):
                     source_fd.append(fd)
                 return fd
 
-            with mock.patch.object(rootfs.os, "open", side_effect=open_file), \
-                 mock.patch.object(rootfs.os, "fchmod", side_effect=fchmod), \
-                 mock.patch.object(rootfs.os, "listxattr", side_effect=listxattr), \
-                 mock.patch.object(rootfs.os, "getxattr", side_effect=getxattr), \
-                 mock.patch.object(rootfs.os, "setxattr", side_effect=setxattr):
+            with mock.patch.object(
+                rootfs.os, "open", side_effect=open_file
+            ), mock.patch.object(
+                rootfs.os, "fchmod", side_effect=fchmod
+            ), mock.patch.object(
+                rootfs.os, "listxattr", side_effect=listxattr
+            ), mock.patch.object(
+                rootfs.os, "getxattr", side_effect=getxattr
+            ), mock.patch.object(
+                rootfs.os, "setxattr", side_effect=setxattr
+            ):
                 rootfs._copy_file(source, destination, source.lstat())
             self.assertEqual(events, ["chmod", ("security.capability", b"capability")])
 
@@ -229,7 +243,9 @@ class RootfsTests(unittest.TestCase):
             base = Path(temporary)
             source, destination = base / "source", base / "destination"
             source.write_text("data")
-            with mock.patch.object(rootfs.os, "listxattr", side_effect=OSError("xattr failed")):
+            with mock.patch.object(
+                rootfs.os, "listxattr", side_effect=OSError("xattr failed")
+            ):
                 with self.assertRaisesRegex(OSError, "xattr failed"):
                     rootfs._copy_file(source, destination, source.lstat())
 
@@ -253,22 +269,24 @@ class RootfsTests(unittest.TestCase):
     def test_skel_merge_preserves_config_and_uses_account_ids(self):
         with tempfile.TemporaryDirectory() as tmp:
             stage = Path(tmp)
-            skel = stage / 'etc/skel/.config'
+            skel = stage / "etc/skel/.config"
             skel.mkdir(parents=True)
-            (skel / 'app').mkdir()
-            (skel / 'app/settings').write_text('defaults')
-            (skel / 'current').symlink_to('app/settings')
-            (stage / 'etc/passwd').write_text('beryl:x:1001:1050::/home/beryl:/bin/sh\n')
-            config = stage / 'home/beryl/.config'
+            (skel / "app").mkdir()
+            (skel / "app/settings").write_text("defaults")
+            (skel / "current").symlink_to("app/settings")
+            (stage / "etc/passwd").write_text(
+                "beryl:x:1001:1050::/home/beryl:/bin/sh\n"
+            )
+            config = stage / "home/beryl/.config"
             config.mkdir(parents=True, mode=0o700)
-            with mock.patch('os.chown') as chown, mock.patch('os.fchown') as fchown:
+            with mock.patch("os.chown") as chown, mock.patch("os.fchown") as fchown:
                 rootfs._copy_skel_to_users(stage)
             self.assertEqual(config.stat().st_mode & 0o777, 0o700)
             self.assertNotIn(config, [call.args[0] for call in chown.call_args_list])
-            for name in ('app', 'current'):
+            for name in ("app", "current"):
                 chown.assert_any_call(config / name, 1001, 1050, follow_symlinks=False)
             fchown.assert_called_once_with(mock.ANY, 1001, 1050)
-            self.assertEqual((config / 'current').read_text(), 'defaults')
+            self.assertEqual((config / "current").read_text(), "defaults")
 
     def test_skel_copy_refuses_symlink_home(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -354,7 +372,9 @@ class RootfsTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 rootfs.validate_symlinks(stage)
 
-    def test_prepare_skips_missing_early_permissions_then_applies_post_permissions(self):
+    def test_prepare_skips_missing_early_permissions_then_applies_post_permissions(
+        self,
+    ):
         with tempfile.TemporaryDirectory() as temporary:
             base = Path(temporary)
             config = base / "config"
@@ -372,7 +392,9 @@ class RootfsTests(unittest.TestCase):
             (config / "alarmimg/var/lib/dbus/machine-id").write_text("stale")
             profile = SimpleNamespace(
                 arch="aarch64",
-                permissions={"/usr/bin/installed-later": (os.getuid(), os.getgid(), "750")},
+                permissions={
+                    "/usr/bin/installed-later": (os.getuid(), os.getgid(), "750")
+                },
                 replacements=(("replacement.conf", "etc/example.conf"),),
             )
 
@@ -399,13 +421,15 @@ class RootfsTests(unittest.TestCase):
                 _assert_no_mounts_below=lambda path: self.assertEqual(path, stage),
             )
 
-            with mock.patch('os.fchown'), mock.patch('os.chown'):
+            with mock.patch("os.fchown"), mock.patch("os.chown"):
                 rootfs.prepare(ctx)
 
             self.assertFalse((stage / "etc/machine-id").exists())
             self.assertFalse((stage / "var/lib/dbus/machine-id").exists())
             self.assertEqual((stage / "home/beryl/.profile").read_text(), "skel")
-            self.assertEqual((stage / "version").read_text(), "Beryllium OS 2026-01-02\n")
+            self.assertEqual(
+                (stage / "version").read_text(), "Beryllium OS 2026-01-02\n"
+            )
             self.assertEqual((stage / "etc/example.conf").read_text(), "replacement")
             self.assertEqual(
                 (stage / "usr/bin/installed-later").stat().st_mode & 0o777, 0o750
@@ -423,8 +447,13 @@ class RootfsTests(unittest.TestCase):
             (config / "pacman.conf.aarch64").write_text("[options]\n")
             profile = SimpleNamespace(arch="aarch64", permissions={}, replacements=())
             check = mock.Mock(side_effect=RuntimeError("mount boundary exists"))
-            ctx = SimpleNamespace(config=config, stage=stage, profile=profile,
-                                  run=mock.Mock(), _assert_no_mounts_below=check)
+            ctx = SimpleNamespace(
+                config=config,
+                stage=stage,
+                profile=profile,
+                run=mock.Mock(),
+                _assert_no_mounts_below=check,
+            )
             with self.assertRaisesRegex(RuntimeError, "mount boundary"):
                 rootfs.prepare(ctx)
             check.assert_called_once_with(stage)

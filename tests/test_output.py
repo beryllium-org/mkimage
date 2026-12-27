@@ -71,12 +71,17 @@ class OutputTests(unittest.TestCase):
                 old = ctx.out / "older.img"
                 old.write_bytes(b"keep")
                 seen = []
+
                 def record(fd, uid, gid):
                     seen.append((os.fstat(fd).st_ino, uid, gid))
-                with (patch.dict(os.environ, SUDO_UID="1234", SUDO_GID="5678"),
-                      patch("os.geteuid", return_value=0), patch("os.fchown", side_effect=record)):
+
+                with (
+                    patch.dict(os.environ, SUDO_UID="1234", SUDO_GID="5678"),
+                    patch("os.geteuid", return_value=0),
+                    patch("os.fchown", side_effect=record),
+                ):
                     publish(ctx)
-                new, = set(ctx.out.iterdir()) - {old}
+                (new,) = set(ctx.out.iterdir()) - {old}
                 self.assertEqual(seen, [(new.stat().st_ino, 1234, 5678)])
                 self.assertEqual(old.read_bytes(), b"keep")
 
@@ -84,9 +89,12 @@ class OutputTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             ctx = FakeContext(temporary, raw=True)
             ctx.add_image()
-            with (patch.dict(os.environ, SUDO_UID="1234", SUDO_GID="5678"),
-                  patch("os.geteuid", return_value=0), patch("os.fchown", side_effect=PermissionError),
-                  self.assertRaises(PermissionError)):
+            with (
+                patch.dict(os.environ, SUDO_UID="1234", SUDO_GID="5678"),
+                patch("os.geteuid", return_value=0),
+                patch("os.fchown", side_effect=PermissionError),
+                self.assertRaises(PermissionError),
+            ):
                 publish(ctx)
             self.assertEqual(list(ctx.out.iterdir()), [])
 
@@ -131,9 +139,7 @@ class OutputTests(unittest.TestCase):
             metadata = next(call for call in context.calls if call[0] == "/bin/sh")
             self.assertIn("-1", compression)
             self.assertIn("match=BOARD=Edge2", metadata)
-            self.assertIn(
-                "desc=Edge2 Beryllium Cinnamon edition v2026-12-26", metadata
-            )
+            self.assertIn("desc=Edge2 Beryllium Cinnamon edition v2026-12-26", metadata)
             self.assertIn("duration=250", metadata)
 
     def test_existing_output_is_replaced_with_warning(self):
@@ -150,7 +156,10 @@ class OutputTests(unittest.TestCase):
             self.assertEqual(source.read_bytes(), b"image bytes")
 
     def test_failed_second_image_restores_first_replacement(self):
-        disks = (SimpleNamespace(name="system", suffix=""), SimpleNamespace(name="data", suffix="-data"))
+        disks = (
+            SimpleNamespace(name="system", suffix=""),
+            SimpleNamespace(name="data", suffix="-data"),
+        )
         with tempfile.TemporaryDirectory() as temporary:
             ctx = FakeContext(temporary, raw=True, disks=disks)
             ctx.add_image("system")
@@ -158,11 +167,15 @@ class OutputTests(unittest.TestCase):
             old = ctx.out / "edge-v2026-12-26.img"
             old.write_bytes(b"old")
             link = os.link
+
             def fail_second(src, dst, **kwargs):
                 if str(dst).endswith("-data.img"):
                     raise OSError("second failed")
                 return link(src, dst, **kwargs)
-            with patch("os.link", side_effect=fail_second), self.assertRaisesRegex(OSError, "second failed"):
+
+            with patch("os.link", side_effect=fail_second), self.assertRaisesRegex(
+                OSError, "second failed"
+            ):
                 publish(ctx)
             self.assertEqual(list(ctx.out.iterdir()), [old])
             self.assertEqual(old.read_bytes(), b"old")

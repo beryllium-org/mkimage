@@ -11,7 +11,9 @@ from mkimg.plan import describe, load, stages, validate
 from mkimg.rootfs import permission_map
 
 
-def make_profile(*, disk: Disk | tuple[Disk, ...] | None = None, hooks: tuple[Hook, ...] = ()) -> Profile:
+def make_profile(
+    *, disk: Disk | tuple[Disk, ...] | None = None, hooks: tuple[Hook, ...] = ()
+) -> Profile:
     selected_disk = disk or Disk(
         parts=(
             Part("boot", "0%", "32M", hint="fat32"),
@@ -64,7 +66,9 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(plan["boot"][0]["suffix"], suffix)
 
     def test_validate_rejects_nul_in_boot_suffix(self) -> None:
-        profile = replace(make_profile(), boot=Boot("extlinux", suffix="overlay=board\x00.dtbo"))
+        profile = replace(
+            make_profile(), boot=Boot("extlinux", suffix="overlay=board\x00.dtbo")
+        )
         with tempfile.TemporaryDirectory() as temporary:
             with self.assertRaisesRegex(ValueError, "boot suffix contains a NUL byte"):
                 validate(profile, prepare_config(Path(temporary)))
@@ -100,7 +104,10 @@ class ValidationTests(unittest.TestCase):
 
     def test_validate_rejects_missing_local_write_source(self) -> None:
         disk = Disk(
-            parts=(Part("fsbl", "16M", "32M"), Part("root", "32M", "100%", hint="btrfs")),
+            parts=(
+                Part("fsbl", "16M", "32M"),
+                Part("root", "32M", "100%", hint="btrfs"),
+            ),
             writes=(Write("missing.bin", target="fsbl"),),
         )
 
@@ -110,7 +117,10 @@ class ValidationTests(unittest.TestCase):
 
     def test_validate_rejects_source_path_escape(self) -> None:
         disk = Disk(
-            parts=(Part("fsbl", "16M", "32M"), Part("root", "32M", "100%", hint="btrfs")),
+            parts=(
+                Part("fsbl", "16M", "32M"),
+                Part("root", "32M", "100%", hint="btrfs"),
+            ),
             writes=(Write("../outside.bin", target="fsbl"),),
         )
 
@@ -120,7 +130,10 @@ class ValidationTests(unittest.TestCase):
 
     def test_validate_rejects_write_past_source_end(self) -> None:
         disk = Disk(
-            parts=(Part("fsbl", "16M", "32M"), Part("root", "32M", "100%", hint="btrfs")),
+            parts=(
+                Part("fsbl", "16M", "32M"),
+                Part("root", "32M", "100%", hint="btrfs"),
+            ),
             writes=(Write("firmware.bin", target="fsbl", source_offset=2, length=2),),
         )
         with tempfile.TemporaryDirectory() as temporary:
@@ -135,11 +148,16 @@ class ValidationTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as temporary:
             with self.assertRaisesRegex(ValueError, "duplicate.*root"):
-                validate(make_profile(disk=(first, second)), prepare_config(Path(temporary)))
+                validate(
+                    make_profile(disk=(first, second)), prepare_config(Path(temporary))
+                )
 
     def test_validate_rejects_write_to_filesystem_partition(self) -> None:
         disk = Disk(
-            parts=(Part("boot", "16M", "32M", hint="fat32"), Part("root", "32M", "100%", hint="btrfs")),
+            parts=(
+                Part("boot", "16M", "32M", hint="fat32"),
+                Part("root", "32M", "100%", hint="btrfs"),
+            ),
             writes=(Write(b"x", target="boot"),),
         )
 
@@ -176,14 +194,21 @@ class ValidationTests(unittest.TestCase):
 
     def test_validate_checks_seed_only_in_host_mode(self) -> None:
         disk = Disk(
-            parts=(Part("boot", "16M", "32M", hint="fat32"), Part("root", "32M", "100%", hint="btrfs")),
+            parts=(
+                Part("boot", "16M", "32M", hint="fat32"),
+                Part("root", "32M", "100%", hint="btrfs"),
+            ),
             seed="seed.img",
         )
 
         with tempfile.TemporaryDirectory() as temporary:
-            validate(make_profile(disk=disk), prepare_config(Path(temporary)), host=False)
+            validate(
+                make_profile(disk=disk), prepare_config(Path(temporary)), host=False
+            )
             with self.assertRaisesRegex(ValueError, "seed.*seed.img"):
-                validate(make_profile(disk=disk), prepare_config(Path(temporary)), host=True)
+                validate(
+                    make_profile(disk=disk), prepare_config(Path(temporary)), host=True
+                )
 
     def test_validate_rejects_bad_table_field(self) -> None:
         disk = Disk(parts=(Part("boot", "16M", "32M"),), table="mbr")
@@ -205,7 +230,10 @@ class ValidationTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as temporary:
             with self.assertRaisesRegex(ValueError, "colliding output"):
-                validate(make_profile(disk=(boot_disk, root_disk)), prepare_config(Path(temporary)))
+                validate(
+                    make_profile(disk=(boot_disk, root_disk)),
+                    prepare_config(Path(temporary)),
+                )
 
     def test_validate_rejects_overlapping_partition_bounds(self) -> None:
         disk = Disk(
@@ -260,7 +288,9 @@ class ValidationTests(unittest.TestCase):
 class PlanningTests(unittest.TestCase):
     def test_describe_exposes_expanded_permissions_at_top_level(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
-            description = describe(make_profile(), prepare_config(Path(temporary)), "fixed")
+            description = describe(
+                make_profile(), prepare_config(Path(temporary)), "fixed"
+            )
 
         self.assertEqual(description["permissions"], permission_map("desktop"))
         self.assertEqual(description["profile"]["permissions"], "desktop")
@@ -284,7 +314,12 @@ class PlanningTests(unittest.TestCase):
 
     def test_describe_is_json_ready_ordered_and_does_not_run_hooks(self) -> None:
         invoked: list[bool] = []
-        hook = Hook("staged", "inspect-only", lambda _ctx: invoked.append(True), requires=("root",))
+        hook = Hook(
+            "staged",
+            "inspect-only",
+            lambda _ctx: invoked.append(True),
+            requires=("root",),
+        )
         profile = make_profile(
             disk=Disk(
                 parts=(
@@ -322,13 +357,20 @@ class PlanningTests(unittest.TestCase):
             plan = describe(profile, config, "fixed")
 
         action_names = [action["action"] for action in plan["actions"]]
-        self.assertLess(action_names.index("replace_staged_file"), action_names.index("measure_rootfs"))
+        self.assertLess(
+            action_names.index("replace_staged_file"),
+            action_names.index("measure_rootfs"),
+        )
         self.assertEqual(
             plan["required_inputs"],
             [
                 {"kind": "packages", "path": "packages.aarch64"},
                 {"kind": "pacman_config", "path": "pacman.conf.aarch64"},
-                {"kind": "replacement", "path": "nvram.txt", "target": "usr/lib/firmware/board.txt"},
+                {
+                    "kind": "replacement",
+                    "path": "nvram.txt",
+                    "target": "usr/lib/firmware/board.txt",
+                },
             ],
         )
 

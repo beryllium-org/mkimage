@@ -94,9 +94,7 @@ def _copy_image(source, destination):
             source_fd = -1
             with os.fdopen(destination_fd, "wb") as destination_stream:
                 destination_fd = -1
-                shutil.copyfileobj(
-                    source_stream, destination_stream, _COPY_BUFFER_SIZE
-                )
+                shutil.copyfileobj(source_stream, destination_stream, _COPY_BUFFER_SIZE)
     finally:
         if source_fd >= 0:
             os.close(source_fd)
@@ -202,8 +200,10 @@ def _sudo_owner():
     ids = os.environ.get("SUDO_UID"), os.environ.get("SUDO_GID")
     if ids == (None, None):
         return None
-    if not all(s and s.isascii() and s.isdecimal() and len(s) <= 10
-               and int(s) < 0xffffffff for s in ids):
+    if not all(
+        s and s.isascii() and s.isdecimal() and len(s) <= 10 and int(s) < 0xFFFFFFFF
+        for s in ids
+    ):
         raise ValueError("invalid or incomplete SUDO_UID/SUDO_GID")
     return int(ids[0]), int(ids[1])
 
@@ -259,7 +259,9 @@ def publish(ctx):
             except FileNotFoundError:
                 continue
             if not stat.S_ISREG(old.st_mode):
-                raise FileExistsError(errno.EEXIST, "refusing to replace non-regular output", name)
+                raise FileExistsError(
+                    errno.EEXIST, "refusing to replace non-regular output", name
+                )
             previous[name] = old
 
         stage_directory = Path(tempfile.mkdtemp(prefix=".mkimg-stage-", dir=out))
@@ -270,9 +272,7 @@ def publish(ctx):
             else:
                 _copy_image(source, staged)
             if metadata_args is not None:
-                ctx.run(
-                    ["/bin/sh", str(xze), str(staged), "--meta", *metadata_args]
-                )
+                ctx.run(["/bin/sh", str(xze), str(staged), "--meta", *metadata_args])
             staged_info = os.lstat(staged)
             if not stat.S_ISREG(staged_info.st_mode) or staged_info.st_size == 0:
                 raise OSError("staged output is not a non-empty regular file")
@@ -320,4 +320,3 @@ def publish(ctx):
         shutil.rmtree(stage_directory)
     finally:
         os.close(out_fd)
-

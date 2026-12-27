@@ -160,4 +160,3 @@ def configure(ctx):
 
     if not fstab_written:
         filesystems.fstab(ctx)
-

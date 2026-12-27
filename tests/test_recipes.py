@@ -92,8 +92,10 @@ class DiskRecipeTests(unittest.TestCase):
         self.assertEqual(parts["boot"].end, "544M")
         self.assertEqual(parts["root"].start, "544")
         self.assertEqual(
-            [(write.source, write.target, write.offset, write.boot_code)
-             for write in disk.early_writes],
+            [
+                (write.source, write.target, write.offset, write.boot_code)
+                for write in disk.early_writes
+            ],
             [("bootinfo_sd.bin", "disk", 0, True)],
         )
         self.assertEqual(
@@ -147,8 +149,14 @@ class DiskRecipeTests(unittest.TestCase):
         self.assertEqual(parts["boot"].flags, ("boot",))
         self.assertEqual(
             [
-                (write.source, write.target, write.offset, write.source_offset,
-                 write.length, write.boot_code)
+                (
+                    write.source,
+                    write.target,
+                    write.offset,
+                    write.source_offset,
+                    write.length,
+                    write.boot_code,
+                )
                 for write in disk.writes
             ],
             [
@@ -212,12 +220,16 @@ class HistoricalSplitFixtureTests(unittest.TestCase):
         profile = module.profile
 
         self.assertEqual(profile.name, "BredOS-ARM-r58x-{version}")
-        self.assertEqual((profile.fs, profile.boot_fs, profile.boot_mount),
-                         ("btrfs", "fat32", "/boot"))
+        self.assertEqual(
+            (profile.fs, profile.boot_fs, profile.boot_mount),
+            ("btrfs", "fat32", "/boot"),
+        )
         self.assertEqual(len(profile.disks), 2)
         boot_disk, root_disk = profile.disks
-        self.assertEqual((boot_disk.name, boot_disk.suffix, boot_disk.size_kib),
-                         ("boot", "_BOOT", 150000))
+        self.assertEqual(
+            (boot_disk.name, boot_disk.suffix, boot_disk.size_kib),
+            ("boot", "_BOOT", 150000),
+        )
         self.assertEqual((root_disk.name, root_disk.suffix), ("rootfs", "_ROOTFS"))
         self.assertEqual(boot_disk.parts[0].start, "16M")
         self.assertEqual(boot_disk.parts[0].end, "150M")
