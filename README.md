@@ -9,68 +9,55 @@
 ![Targets](https://img.shields.io/badge/targets-AArch64%20%7C%20RISC--V-1793d1?style=flat-square)
 [![License](https://img.shields.io/badge/license-GPLv3-288462?style=flat-square)](LICENSE)
 
-[Board profiles](https://github.com/beryllium-org/images) · [First build](#first-build) · [Profile API](#profile-api) · [VM validation](docs/vm-validation.md)
+[Board profiles](https://github.com/beryllium-org/images) · [Building an image](#building-an-image) · [Adding a board](#adding-a-board)
 
 </div>
 
-MKImage builds flashable Arch-based system images from Python board profiles. It installs packages with `pacstrap`, lays out a disk image, writes firmware, configures the bootloader and publishes a raw or xz-compressed image. The [Beryllium OS images repository](https://github.com/beryllium-org/images) supplies the boards, packages and filesystem overlays.
+We use MKImage to build the ARM and RISC-V images for Beryllium OS. The builder lives here. The package lists, filesystem overlays and bootloader files for each board live in [images](https://github.com/beryllium-org/images).
 
-## First build
+## Building an image
 
-> [!WARNING]
-> Build inside a disposable Linux VM with a private filesystem, no host shares, no credentials and no physical devices passed through. Profiles and hooks execute Python **even during planning**. Review them first. A chroot is not a sandbox.
-
-Use Python 3.11 or newer. The builder uses the standard library. The guest needs `pacstrap`, `arch-chroot`, loop support, `parted`, `sfdisk`, filesystem tools for the selected board and `xz` for compression. For cross-architecture builds, register the target's static QEMU interpreter through `binfmt_misc` before building.
-
-With `mkimage/` and `images/` checked out side by side, run these from `mkimage/` as an ordinary user:
+With `mkimage` and `images` checked out next to each other, run this from `mkimage/` to build an uncompressed image for the Orange Pi RV2:
 
 ```bash
-board=../images/opi-rv2
-./mkimage.py --check -c "$board"
-./mkimage.py --plan -c "$board"
+mkdir -p ~/BUILD ~/Images
+sudo ./mkimage.py -c ../images/opi-rv2 -w ~/BUILD -o ~/Images -x
 ```
 
-`--check` validates the profile and inputs. `--plan --json` prints the plan for tooling without creating a disk. To execute it in the guest, give each attempt its own workspace:
+The result is `~/Images/Beryllium-RISCV64-OPI-RV2-<date>.img`. If you build it again on the same day, MKImage prints a warning and replaces the old image once the new one is ready. Under `sudo`, the finished image belongs to you.
+
+`-w` needs an empty directory with room for both the unpacked system and the disk image. You can reuse `-o` across builds. Both directories must belong to you or root and must not be group or world writable. If you're building on another drive, use a directory on it (e.g. `/mnt/Array/BUILD`) rather than the mountpoint itself. Neither path can contain symlinks.
+
+Leave out `-x` for an `.img.xz` compressed with `xz -9e`, or use `-ff` for `xz -1` while testing.
+
+### Dependencies
+
+You'll need Linux with loop device support, Python 3.11 or newer, `arch-install-scripts`, `util-linux`, `parted` and the filesystem tools your board uses (`btrfs-progs`, `e2fsprogs` or `dosfstools`). Some disk layouts also need `sgdisk`. Install `xz` for compressed images.
+
+If the host can't run the target binaries natively, register the appropriate static QEMU interpreter with `binfmt_misc`. For the RV2 example on an x86 or ARM host, that's `qemu-riscv64-static`.
+
+### Checking a profile
 
 ```bash
-build=$(mktemp -d /var/tmp/mkimage.XXXXXXXX)
-mkdir -m 700 "$build/work" "$build/out"
-sudo ./mkimage.py -c "$board" -w "$build/work" -o "$build/out" -ff
-ls -lh "$build/out"
+./mkimage.py -c ../images/opi-rv2 --check
+./mkimage.py -c ../images/opi-rv2 --plan
 ```
 
-Work and output must be separate, existing directories owned by root or the user invoking `sudo`. Only work must be empty. Paths like `~/BUILD`, `/tmp/BUILD` and `/mnt/Array/BUILD` are fine. Use a directory inside a mount, not the mountpoint itself. Avoid symlinks and group/world write permissions. The private run directory remains root-owned.
+`--check` validates the profile and its inputs. `--plan` shows what MKImage would build. Add `--json` for scripts. Both commands load `profile.py` as Python, so only use profiles you trust. Neither needs root.
 
-You can reuse `~/Images` for output. MKImage warns and atomically replaces a same-name regular file without prompting. It refuses symlinks and leaves unrelated files alone. New `.img` and `.img.xz` files belong to the invoking user's UID and GID under `sudo`, or to root when run directly as root.
+For full command output, use `--progress plain`. MKImage also switches to plain logs with `--ci`, when you redirect stderr or when `TERM=dumb`. Set `NO_COLOR=1` to keep the live display without colour.
 
-### Follow a build
+## Adding a board
 
-On a terminal, the live display shows the running command, recent output, elapsed time and completed stages. The bar counts stages, not estimated time. A failed stage leaves its diagnostics visible.
+Start with a board that boots the same way. Copy its directory in `images/` and edit the `profile` object in `profile.py`. V2 ignores the old `profiledef` file.
 
-| Option | Effect |
-| --- | --- |
-| `--progress plain` | Stream full command logs instead of redrawing the terminal. |
-| `--ci` | Use CI settings and plain logs. Redirected stderr and `TERM=dumb` also select plain logs. |
-| `NO_COLOR=1` | Keep live updates without colour. |
-| `-ff` | Use faster xz compression. |
-| `-x` | Publish an uncompressed disk image. |
+The disk layout and boot menu are separate choices. For example:
 
-## Profile API
+- The [Orange Pi RV2](https://github.com/beryllium-org/images/blob/main/opi-rv2/profile.py) uses `k1()` to write `bootinfo_sd.bin` at the start of the image and put the rest of the firmware in four partitions. `update()` supplies the settings for `u-boot-update`.
+- The [Rock 4C+](https://github.com/beryllium-org/images/blob/main/rock4c-plus-image/profile.py) uses `rock4()` to write `idbloader.img`, `uboot.img` and `trust.img` at fixed offsets. `extlinux()` writes the boot entry directly.
 
-Each board directory exports a `profile` object from `profile.py`. The disk and boot recipes are independent. For example, the [Orange Pi RV2](https://github.com/beryllium-org/images/blob/main/opi-rv2/profile.py) uses `k1()` to place firmware in four named partitions, then `update()` to generate the boot menu. The [Rock 4C+](https://github.com/beryllium-org/images/blob/main/rock4c-plus-image/profile.py) uses `rock4()` for three fixed-offset writes and `extlinux()` for a direct boot entry.
+Check [recipes.py](mkimg/recipes.py) for an existing layout before writing your own. If you need a custom one, `Disk` describes the partition table, `Part` defines a partition and `Write` puts a firmware file at a byte offset or in a named partition. The [profile definitions](mkimg/plan.py) list the available fields and defaults.
 
-| Object | Responsibility |
-| --- | --- |
-| `Profile` | Architecture, edition, image name, filesystems and board-specific inputs. |
-| `Disk`, `Part`, `Write` | Partition geometry, flags, firmware offsets and named targets. |
-| `Boot` | GRUB, direct extlinux configuration or `u-boot-update`. |
-| `Hook` | Board code at the staged, mounted or configured phase. |
-| `Metadata` | Device-specific information attached to compressed artifacts. |
-
-See the [public API](mkimg/__init__.py), [disk and boot recipes](mkimg/recipes.py) and [validation rules](mkimg/plan.py). Legacy `profiledef` files are reference material only. V2 never falls back to the old builder.
-
-## Validation and release
-
-Follow the [VM validation gates](docs/vm-validation.md) before publishing. The [images workflow](https://github.com/beryllium-org/images/blob/main/.github/workflows/build.yml) selects release targets. A successful build establishes neither firmware compatibility nor a hardware boot.
+To include the board in release builds, add its directory name to the appropriate architecture list in the [images workflow](https://github.com/beryllium-org/images/blob/main/.github/workflows/build.yml).
 
 [GNU General Public License v3](LICENSE)
