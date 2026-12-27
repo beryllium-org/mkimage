@@ -1,72 +1,76 @@
-# Beryllium OS Image builder
+<div align="center">
 
-This project is a Python script that automates the process of creating images for various Arm SBCs (Single Board Computers) using a board configuration file. The script currently supports the following SBCs:
+# MKImage V2
 
-- VIM 4
-- Rock 5
-- Rock 4C+
-- Orange Pi 5 (using Rock 5 board cfg)
-- R58S (using Rock 5 board cfg)
-- R58X (using Rock 5 board cfg)
-- R58X-4G (using Rock 5 board cfg)
+**The object-oriented Arch System Image builder**
 
-# Requirements
+![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)
+![Linux](https://img.shields.io/badge/host-Linux-24292f?style=flat-square&logo=linux&logoColor=white)
+![Targets](https://img.shields.io/badge/targets-AArch64%20%7C%20RISC--V-1793d1?style=flat-square)
+[![License](https://img.shields.io/badge/license-GPLv3-288462?style=flat-square)](LICENSE)
 
-To use this project, you will need:
+[Board profiles](https://github.com/beryllium-org/images) · [First build](#first-build) · [Profile API](#profile-api) · [VM validation](docs/vm-validation.md)
 
-- Python 3.6 or later installed on your system
-- Git installed on your system
-- Arch install scripts
-- These python libraries `argparse`, `prettytable`, `signal`
+</div>
 
+MKImage builds flashable Arch-based system images from Python board profiles. It installs packages with `pacstrap`, lays out a disk image, writes firmware, configures the bootloader and publishes a raw or xz-compressed image. The [Beryllium OS images repository](https://github.com/beryllium-org/images) supplies the boards, packages and filesystem overlays.
 
-# Installation
+## First build
 
-To use this project, clone the repository to your local machine:
+> [!WARNING]
+> Build inside a disposable Linux VM with a private filesystem, no host shares, no credentials and no physical devices passed through. Profiles and hooks execute Python **even during planning**. Review them first. A chroot is not a sandbox.
 
-```bash
-git clone https://github.com/beryllium-org/mkimage
-```
-# Usage
+Use Python 3.11 or newer. The builder uses the standard library. The guest needs `pacstrap`, `arch-chroot`, loop support, `parted`, `sfdisk`, filesystem tools for the selected board and `xz` for compression. For cross-architecture builds, register the target's static QEMU interpreter through `binfmt_misc` before building.
 
-To create an image for your chosen SBC, run the mkimage.py script with the appropriate arguments. The basic usage is:
+With `mkimage/` and `images/` checked out side by side, run these from `mkimage/` as an ordinary user:
 
 ```bash
-./mkimage.py -w /tmp/work -o ./output -c <board-cfg>
+board=../images/opi-rv2
+./mkimage.py --check -c "$board"
+./mkimage.py --plan -c "$board"
 ```
 
-Where:
-- `-w`: the working directory to use
-- `-o`: the output directory for the resulting image
-- `-c`: the board configuration file to use
-
-## **WARNING:** If your system has less than 16 GB of RAM, it is recommended to use a different directory for the working directory, as using `/tmp/work` can cause performance issues due to the limited space in the `/tmp` directory.
-
-For example, to create an image for the Rock 5 board, using the lxqt-rock5b-image configuration, with a working directory of /tmp/work and an output directory of ./output, you would run:
+`--check` validates the profile and inputs. `--plan --json` prints the plan for tooling without creating a disk. To execute it in the guest, give each attempt its own workspace:
 
 ```bash
-./mkimage.py -w /tmp/work -o ./output -c ./lxqt-rock5b-image
+build=$(mktemp -d /var/tmp/mkimage.XXXXXXXX)
+mkdir -m 700 "$build/work" "$build/out"
+sudo ./mkimage.py -c "$board" -w "$build/work" -o "$build/out" -ff
+ls -lh "$build/out"
 ```
 
-# Board Configuration Files
+Work and output must be separate, existing directories owned by root or the user invoking `sudo`. Only work must be empty. Paths like `~/BUILD`, `/tmp/BUILD` and `/mnt/Array/BUILD` are fine. Use a directory inside a mount, not the mountpoint itself. Avoid symlinks and group/world write permissions. The private run directory remains root-owned.
 
-Board configuration files contain the settings necessary to build an image for a specific SBC. These files are located in the configs directory of the project.
+You can reuse `~/Images` for output. MKImage warns and atomically replaces a same-name regular file without prompting. It refuses symlinks and leaves unrelated files alone. New `.img` and `.img.xz` files belong to the invoking user's UID and GID under `sudo`, or to root when run directly as root.
 
-If you want to create an image for a different SBC, you will need to create a new configuration file for that board. You can use an existing configuration file as a starting point.
+### Follow a build
 
-- alarmimg/: the directory containing the basic system files for the image
-- fixperms.sh: a shell script for fixing file permissions on the system files
-- idbloader.img and u-boot.itb: files needed for U-Boot on Rock 5 boards
-- packages.aarch64: a list of packages to be installed on the image
-- pacman.conf.aarch64: the configuration file used to create the image itself
-- profiledef: a file containing basic information about the image, such as the version number, device, architecture, file system type, image name, image type, backend, and cmdline
+On a terminal, the live display shows the running command, recent output, elapsed time and completed stages. The bar counts stages, not estimated time. A failed stage leaves its diagnostics visible.
 
-Some boards like the Rock 4C+ have more files, containing patches, or extra firmware.
+| Option | Effect |
+| --- | --- |
+| `--progress plain` | Stream full command logs instead of redrawing the terminal. |
+| `--ci` | Use CI settings and plain logs. Redirected stderr and `TERM=dumb` also select plain logs. |
+| `NO_COLOR=1` | Keep live updates without colour. |
+| `-ff` | Use faster xz compression. |
+| `-x` | Publish an uncompressed disk image. |
 
-# Contributing
+## Profile API
 
-If you find a bug or have a suggestion for improving this project, feel free to open an issue or submit a pull request. All contributions are welcome!
+Each board directory exports a `profile` object from `profile.py`. The disk and boot recipes are independent. For example, the [Orange Pi RV2](https://github.com/beryllium-org/images/blob/main/opi-rv2/profile.py) uses `k1()` to place firmware in four named partitions, then `update()` to generate the boot menu. The [Rock 4C+](https://github.com/beryllium-org/images/blob/main/rock4c-plus-image/profile.py) uses `rock4()` for three fixed-offset writes and `extlinux()` for a direct boot entry.
 
-# License
+| Object | Responsibility |
+| --- | --- |
+| `Profile` | Architecture, edition, image name, filesystems and board-specific inputs. |
+| `Disk`, `Part`, `Write` | Partition geometry, flags, firmware offsets and named targets. |
+| `Boot` | GRUB, direct extlinux configuration or `u-boot-update`. |
+| `Hook` | Board code at the staged, mounted or configured phase. |
+| `Metadata` | Device-specific information attached to compressed artifacts. |
 
-This project is licensed under the GPL 3.0 License. See the LICENSE file for details.
+See the [public API](mkimg/__init__.py), [disk and boot recipes](mkimg/recipes.py) and [validation rules](mkimg/plan.py). Legacy `profiledef` files are reference material only. V2 never falls back to the old builder.
+
+## Validation and release
+
+Follow the [VM validation gates](docs/vm-validation.md) before publishing. The [images workflow](https://github.com/beryllium-org/images/blob/main/.github/workflows/build.yml) selects release targets. A successful build establishes neither firmware compatibility nor a hardware boot.
+
+[GNU General Public License v3](LICENSE)
