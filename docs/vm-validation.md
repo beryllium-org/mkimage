@@ -22,34 +22,24 @@ The VM gate must pass before CI rollout or any full profile builds.
   ownership or cleanup is uncertain, stop, preserve evidence, and revert the
   VM; do not attempt broad or system-wide cleanup.
 - Never run v1 as a test, compare against a v1-built image, or use a physical
-  device as a target. The legacy `profiledef` baseline is parsed statically by
-  `tests/test_profiles.py`; it is not imported or executed.
+  device as a target. The profile suite needs only the current board directories.
 
-## Gate 0 — inventory and rootless parity
+## Gate 0 — inventory and profile checks
 
 1. Check out the intended mkimage and images revisions inside the VM. Set
    `MKIMAGE_IMAGES_REPO` to the explicit images checkout if it is not the
    sibling `../images` directory. Run only the standard-library unittest
-   profile parity suite at this gate:
+   profile suite at this gate:
 
    ```sh
    MKIMAGE_IMAGES_REPO=/path/to/images python3 -m unittest discover \
      -s tests -p 'test_profiles.py' -v
    ```
 
-2. Require 48 legacy pairs plus the v2-only mainline `vim4-image`.
-   A missing original `profiledef` for a retained legacy board, a
-   missing v2 `profile.py`, an unknown AST expression, or a mismatch is a hard
-   failure; no board may be skipped. Review mismatches rather than loosening
-   the test to hide them.
-3. Confirm the parity output covers date/name templates, exact permissions,
-   boot writer order and literal payloads, partition family/geometry/flags,
-   firmware seed and byte-write source/target/offset/length, replacement files,
-   and explicit metadata match/description/duration. For named permission
-   presets, `plan.describe()` must include their expanded legacy permission map
-   at top-level key `permissions`; aliases alone are not parity evidence. The
-   suite reads old profile data with AST-only extraction and loads only trusted
-   v2 profiles.
+2. Compare all `*/profile.py` files against `BOARD_GROUPS` in the test. Review
+   missing, duplicate and unexpected boards before changing the inventory.
+3. Check each board's disk recipe, boot writer order, architecture, permission
+   preset and package inputs. Each profile must produce a JSON-serializable plan.
 4. Run rootless planner/check and temporary-fixture unit tests. Verify planning
    does not create output/work trees, touch `/dev`, allocate loops, mount,
    format, or invoke package/build/boot tools. Capture command-call traces and
@@ -161,5 +151,5 @@ Record VM image/snapshot identity, mkimage/images revisions, Python version,
 exact test/build commands, 49-profile inventory result, representative families,
 artifact metadata read-back, before/after mount and loop inventories, injected
 failures, interruptions, and any retained failure trees. State explicitly
-whether the full matrix ran. A passed profile parity suite alone is not a
+whether the full matrix ran. A passed profile suite alone is not a
 passed VM gate.

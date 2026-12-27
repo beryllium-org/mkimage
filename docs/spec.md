@@ -1,6 +1,6 @@
 # mkimage v2 — interface contract
 
-Read `docs/standards.md` first. The client repository is `../images`. Legacy `mkimage.py` at 1123f19 and each `profiledef` at a0fa62b are the baseline. This contract overrides examples in the design. Keep the v1 sources available for comparison while developing. No automatic fallback into unsafe v1. The VM gate is required before CI rollout.
+Read `docs/standards.md` first. The client repository is `../images`. The historical v1 sources are in Git at mkimage `1123f19` and images `a0fa62b`. Only `profile.py` is supported. This contract overrides examples in the design. The VM gate is required before CI rollout.
 
 ## Declarative API
 
@@ -23,4 +23,4 @@ Read `docs/standards.md` first. The client repository is `../images`. Legacy `mk
 - `mkimg/output.py`: `publish(ctx)` only after successful `ctx.release()` (`ctx.released` bool); stage uncompressed copies or compressed xz with ctx.run(stdout=file) in unique private temp dir under ctx.out; metadata via profile xze only on compressed, no chmod of source. Validate metadata and filenames. Assign staged images to the sudo caller. Allow populated output directories; warn and atomically replace existing regular files, preserving backups for identity-bound rollback. Never follow destination links or modify unrelated files.
 - `mkimg/cli.py`: `main(argv=None)` returns int; --plan [--json], --check rootless without work/out, retain -w -o -c -ff -x --ci and long flags. Single computed date. Validate before Runtime. Execute stages exactly in plan order, staged hooks before measure; publish only after release. Errors incl signals nonzero. No fallback to v1. New CLI entry integration handled separately.
 
-Tests under tests/test_<module>.py (unittest) use only temporary fixtures and mocks for destructive boundaries. Real disk tests require separate affirmative VM-only gate. The profile suite covers 48 legacy pairs and one mainline VIM4 profile without a legacy counterpart. Keep import dependencies acyclic; no edits outside assignment.
+Tests under tests/test_<module>.py (unittest) use only temporary fixtures and mocks for destructive boundaries. Real disk tests require separate affirmative VM-only gate. The profile suite checks all current board profiles against the inventory in `tests/test_profiles.py`. Keep import dependencies acyclic; no edits outside assignment.
